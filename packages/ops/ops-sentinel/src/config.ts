@@ -88,12 +88,18 @@ function assertPositiveInteger(name: string, value: number): void {
  *
  * schema 只能表达类型；跨字段不变量在这里一次性 fail loud，
  * 而不是在每个工具的 execute 里重复判断。
- * @param config - schemastery 已填默认值的配置。
- * @returns 冻结后的配置。
+ *
+ * 入参允许是**未经 schema 填充**的部分配置：Loader 会先跑 `Config` 补默认值，
+ * 但直接调用（测试、其它插件复用）时拿到的可能只有几项。这里统一补一遍，
+ * 让 `apply()` 对调用方没有"必须先过 schema"的隐藏假设。
+ * @param config - 可能只含部分字段的配置。
+ * @returns 冻结后的完整配置。
  * @throws Error 当某个上限不是正整数，或白名单根为空/非绝对路径时。
  */
 export function resolveConfig(config: Config): ResolvedConfig {
-  const resolved = config as ResolvedConfig
+  // Config 是 schemastery schema：当成函数调用即得填好默认值的新对象。
+  // 已填过的输入再跑一遍是幂等的。
+  const resolved = Config(config) as ResolvedConfig
   assertPositiveInteger('readMaxBytes', resolved.readMaxBytes)
   assertPositiveInteger('readMaxLines', resolved.readMaxLines)
   assertPositiveInteger('extractMaxInputBytes', resolved.extractMaxInputBytes)

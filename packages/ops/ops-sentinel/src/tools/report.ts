@@ -84,23 +84,35 @@ export function renderReport(title: string, findings: readonly Finding[], now: D
   return lines.join('\n')
 }
 
+/** 当日索引文件的表头。 */
+const INDEX_HEADER = '# 巡检报告索引\n\n| 时间 | 标题 | 文件 |\n| --- | --- | --- |\n'
+
 /**
- * 确保当日 index.md 存在（不存在则写入表头），然后追加一行。
+ * 确保当日 index.md 存在且以表头开头，然后追加一行。
+ *
+ * 文件存在但首行不是标题时（被外部写坏、或被别的东西占用），**整体重写**：
+ * 保留原内容但把它放到表头之后，这样 Markdown 的第一行始终是标题。
+ * 单纯 `appendFile(header + row)` 会把表头接到坏行后面，首行依旧不是标题。
  * @param indexPath - index 文件路径。
  * @param row - 要追加的表格行。
  */
 export async function appendIndexRow(indexPath: string, row: string): Promise<void> {
-  const header = '# 巡检报告索引\n\n| 时间 | 标题 | 文件 |\n| --- | --- | --- |\n'
   let existing: string
   try {
     existing = await readFile(indexPath, 'utf8')
   } catch {
-    await writeFile(indexPath, header, { encoding: 'utf8' })
-    existing = header
+    await writeFile(indexPath, INDEX_HEADER + row, { encoding: 'utf8' })
+    return
   }
-  // 文件存在但没有表头（被外部写坏）：先补表头再追加。
-  const prefix = existing.startsWith('# ') ? '' : header
-  await appendFile(indexPath, `${prefix}${row}`, { encoding: 'utf8' })
+  if (existing.startsWith('# ')) {
+    // 正常路径：只追加一行。
+    const separator = existing.endsWith('\n') ? '' : '\n'
+    await appendFile(indexPath, `${separator}${row}`, { encoding: 'utf8' })
+    return
+  }
+  // 文件不以标题开头：整体重写成"表头 + 原内容 + 新行"，保住原内容。
+  const preserved = existing.length > 0 ? `${existing}${existing.endsWith('\n') ? '' : '\n'}` : ''
+  await writeFile(indexPath, `${INDEX_HEADER}${preserved}${row}`, { encoding: 'utf8' })
 }
 
 /**

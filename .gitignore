@@ -14,3 +14,7 @@ coverage/
 # npm 在 WSL 里装 vitest 等工具时生成，不是本仓库的锁文件
 package-lock.json
 
+
+# 临时调试脚本
+.tmp-wsl/
+
