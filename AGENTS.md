@@ -2,6 +2,24 @@
 
 dsh-ops 是一个挂载在 DeepSeek Harness 上的运维巡检 Agent 插件。**改动 `packages/` 前先读 [docs/architecture.md](docs/architecture.md)；改动文档前先读 [docs/AGENTS.md](docs/AGENTS.md)；任何涉及范围、能力、安全边界的决定先读 [docs/scope-and-boundaries.md](docs/scope-and-boundaries.md)。**
 
+## 密钥与提交纪律（最优先，任何提交前必须满足）
+
+**任何密钥、令牌、密码、私钥都不得进入仓库。** 这一条优先于本文件其它所有规则。
+
+具体约束：
+
+1. **密钥只存在于 `.env`**，它被 `.gitignore` 忽略，永不被跟踪。模板放 `.env.example`，里面只写占位符。
+2. **不得在代码、测试、文档、注释、示例、日志里写真实密钥。** 需要演示时用 `sk-REPLACE_WITH_YOUR_KEY` 这类占位符。
+3. **提交前必须跑** `node scripts/check-secrets.mjs` 且通过。它检查：
+   - DeepSeek / OpenAI 风格的 `sk-` 密钥、GitHub token、AWS key、私钥块、带密码的连接串、Bearer 令牌；
+   - `.env` 里出现过的真实值被复制到别处；
+   - 硬编码的凭据目录（`~/.ssh`、`~/.aws` 等）——**规则说明文字本身不受此限**；
+   - `.env` 是否被 git 跟踪。
+4. **误报用显式豁免**：行内写 `// secret-scan:allow <原因>`。**必须写原因**，否则审计时无法区分"故意样本"和"疏忽"。
+5. **一旦密钥进过 git 历史，视为已泄露**：立刻在服务商侧吊销并轮换，不要只从最新提交里删掉。历史不是删除就能抹去的。
+
+**这条规则的执行是机械化的**，不是靠自觉：`pnpm run check:secrets` 在 `pnpm run check` 里，提交前必须通过。
+
 ## 这个项目是什么，不是什么
 
 它是一个 **DSH 插件**，不是 DSH 的分叉，也不是从零自研的 Agent 框架。
@@ -13,7 +31,7 @@ dsh-ops 是一个挂载在 DeepSeek Harness 上的运维巡检 Agent 插件。**
 
 以下约束的完整论证在 [docs/scope-and-boundaries.md](docs/scope-and-boundaries.md)，这里只列规则：
 
-1. **v1 是纯只读巡检。** 不注册任何执行修改动作的工具。报告产出是唯一的写操作，且只能写 `reportDir`。
+1. **v1 的 ops 工具全部只读；`bash` 保持启用。** 报告产出是 ops 工具唯一的写操作，且只能写 `reportDir`。`bash` 启用是因为插件的 `ctx.shell` 由它所属的插件链提供，关掉会让插件静默停在 pending——代价是模型仍可执行命令，约束落在 sandbox 与部署账号上。理由见 [.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md](.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md)。
 2. **v1 支持 nginx 与 Redis 两个中间件适配器。** 数据库（MySQL/PG）与 MQ（Kafka/RabbitMQ）明确不做，理由与 v2 路线见 [docs/scope-and-boundaries.md#deferred](docs/scope-and-boundaries.md#deferred-middleware)。
 3. **不做全栈可观测平台。** 不采集 Prometheus 指标，不接 OpenTelemetry，不做可视化大屏。它是"巡检 + 报告"，不是监控系统。
 4. **日志是不可信输入。** 防御放在动作层，不放在 prompt 层。日志原文不作为信任依据。
@@ -73,11 +91,19 @@ scripts/                     # 校验脚本（文档链接、边界声明等）
 ## 常用命令
 
 ```sh
-pnpm install          # 安装依赖
-pnpm run typecheck    # 类型检查
-pnpm run test         # 单元测试 + 注入测试
-pnpm run lint         # 代码规范
-pnpm run check:docs   # 文档链接与边界声明校验
+pnpm install           # 安装依赖
+pnpm run typecheck     # 类型检查
+pnpm run test          # 单元测试 + 注入测试
+pnpm run lint          # 代码规范
+pnpm run check:docs    # 文档链接与边界声明校验
+pnpm run check:secrets # 密钥扫描（提交前必跑，失败即禁止提交）
+pnpm run check         # 以上全部
+```
+
+提交前的最小流程：
+
+```sh
+pnpm run check && git commit    # check 里含密钥扫描
 ```
 
 本地开发调试（需在已安装 dsh 的环境里）：
