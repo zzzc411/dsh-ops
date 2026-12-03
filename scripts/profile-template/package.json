@@ -1,0 +1,15 @@
+{
+  "name": "dsh-profile-ops-web",
+  "private": true,
+  "dependencies": {
+    "@zzzc411/ops-sentinel": "link:/root/plugins/ops-sentinel"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@zzzc411/ops-sentinel"
+      ]
+    }
+  }
+}

@@ -1,0 +1,121 @@
+/**
+ * 插件配置的解析与校验。
+ *
+ * `Config` 是 schemastery 的声明式 schema（部署可改的字段都走这里，不写死常量）；
+ * {@link resolveConfig} 把已填空值的结果再校验一遍跨字段约束，
+ * 因为 schema 表达不了"正数""白名单非空"这类不变量。
+ */
+
+import z from '@deepseek-ai/schemastery'
+
+/** 插件配置的声明式 schema。 */
+export interface Config {
+  /** 日志读取的路径白名单根；guard 用 realpath 解析后比对。 */
+  logRoots?: string[]
+  /** 报告与审计的输出根目录。 */
+  reportDir?: string
+  /** 审计 JSONL 的输出目录；默认位于 reportDir 的兄弟目录 `../audit`。 */
+  auditDir?: string
+  /** `raw` 模式单次返回的字节上限。 */
+  readMaxBytes?: number
+  /** `raw` 模式单次返回的行数上限。 */
+  readMaxLines?: number
+  /** `summary` 模式的输入字节上限，超出只取尾部。 */
+  extractMaxInputBytes?: number
+  /** `summary` 模式的输出字节上限。 */
+  extractMaxOutputBytes?: number
+  /** `summary` 模式返回的最高频错误行数。 */
+  extractTopErrors?: number
+  /** 证书检查的域名列表。 */
+  certDomains?: string[]
+  /** 承载证书检查的端口。 */
+  certPort?: number
+  /** `stub_status` 的读取地址。 */
+  nginxStatusUrl?: string
+  /** 是否启用 nginx 检查。 */
+  nginxEnabled?: boolean
+  /** Redis 主机。 */
+  redisHost?: string
+  /** Redis 端口。 */
+  redisPort?: number
+  /** 读取 Redis 密码的环境变量名；密码不进命令行。 */
+  redisAuthEnv?: string
+  /** 是否启用 Redis 检查。 */
+  redisEnabled?: boolean
+  /** 内存碎片率告警阈值。 */
+  redisFragmentationWarning?: number
+  /** 命中率告警阈值（0..1）。 */
+  redisHitRateWarning?: number
+  /** 单条 shell 命令的超时毫秒数。 */
+  shellTimeoutMs?: number
+}
+
+/** schemastery 的配置 schema。 */
+export const Config: z<Config> = z.object({
+  logRoots: z.array(z.string()).default(['/var/log', '/var/run', '/proc']),
+  reportDir: z.string().default('/var/dsh-ops/workspace/reports'),
+  auditDir: z.string().default('/var/dsh-ops/workspace/audit'),
+  readMaxBytes: z.number().default(256 * 1024),
+  readMaxLines: z.number().default(2000),
+  extractMaxInputBytes: z.number().default(2 * 1024 * 1024),
+  extractMaxOutputBytes: z.number().default(64 * 1024),
+  extractTopErrors: z.number().default(10),
+  certDomains: z.array(z.string()).default([]),
+  certPort: z.number().default(443),
+  nginxStatusUrl: z.string().default('http://127.0.0.1/nginx_status'),
+  nginxEnabled: z.boolean().default(true),
+  redisHost: z.string().default('127.0.0.1'),
+  redisPort: z.number().default(6379),
+  redisAuthEnv: z.string().default('REDISCLI_AUTH'),
+  redisEnabled: z.boolean().default(true),
+  redisFragmentationWarning: z.number().default(1.5),
+  redisHitRateWarning: z.number().default(0.7),
+  shellTimeoutMs: z.number().default(15_000),
+})
+
+/** 填完默认值并校验过跨字段约束的配置。 */
+export type ResolvedConfig = Required<Config>
+
+/** 断言一个值是非负整数。 */
+function assertPositiveInteger(name: string, value: number): void {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`ops-sentinel: ${name} must be a positive integer, got ${value}`)
+  }
+}
+
+/**
+ * 校验并固化配置。
+ *
+ * schema 只能表达类型；跨字段不变量在这里一次性 fail loud，
+ * 而不是在每个工具的 execute 里重复判断。
+ * @param config - schemastery 已填默认值的配置。
+ * @returns 冻结后的配置。
+ * @throws Error 当某个上限不是正整数，或白名单根为空/非绝对路径时。
+ */
+export function resolveConfig(config: Config): ResolvedConfig {
+  const resolved = config as ResolvedConfig
+  assertPositiveInteger('readMaxBytes', resolved.readMaxBytes)
+  assertPositiveInteger('readMaxLines', resolved.readMaxLines)
+  assertPositiveInteger('extractMaxInputBytes', resolved.extractMaxInputBytes)
+  assertPositiveInteger('extractMaxOutputBytes', resolved.extractMaxOutputBytes)
+  assertPositiveInteger('extractTopErrors', resolved.extractTopErrors)
+  assertPositiveInteger('shellTimeoutMs', resolved.shellTimeoutMs)
+  if (resolved.logRoots.length === 0) {
+    throw new Error('ops-sentinel: logRoots must not be empty')
+  }
+  for (const root of resolved.logRoots) {
+    if (!root.startsWith('/')) {
+      throw new Error(`ops-sentinel: logRoots entries must be absolute paths, got ${root}`)
+    }
+  }
+  if (!resolved.reportDir.startsWith('/')) {
+    throw new Error(`ops-sentinel: reportDir must be an absolute path, got ${resolved.reportDir}`)
+  }
+  if (!resolved.auditDir.startsWith('/')) {
+    throw new Error(`ops-sentinel: auditDir must be an absolute path, got ${resolved.auditDir}`)
+  }
+  if (resolved.redisHitRateWarning < 0 || resolved.redisHitRateWarning > 1) {
+    throw new Error('ops-sentinel: redisHitRateWarning must be within 0..1')
+  }
+  return Object.freeze(resolved)
+}

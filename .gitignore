@@ -10,3 +10,7 @@ Thumbs.db
 coverage/
 .vitest/
 *.tsbuildinfo
+
+# npm 在 WSL 里装 vitest 等工具时生成，不是本仓库的锁文件
+package-lock.json
+

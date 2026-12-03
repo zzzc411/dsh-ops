@@ -13,24 +13,38 @@
     },
     "./package.json": "./package.json"
   },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.2.3-alpha.2 <0.3.0"
+  },
   "files": [
-    "lib/index.js",
+    "lib/**/*.js",
     "lib/types/**/*.d.ts",
     "src",
     "cordis.patch.yml",
     "locale/*.json"
   ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json"
+  },
   "peerDependencies": {
-    "@deepseek-ai/dsh-tools": "*",
-    "@deepseek-ai/dsh-shell": "*",
+    "@deepseek-ai/cordis": "*",
     "@deepseek-ai/dsh-fs": "*",
     "@deepseek-ai/dsh-llm": "*",
-    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-shell": "*",
+    "@deepseek-ai/dsh-tools": "*",
     "@deepseek-ai/schemastery": "*"
   },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/dsh-tools": { "optional": false },
-    "@deepseek-ai/dsh-shell": { "optional": false },
-    "@deepseek-ai/dsh-fs": { "optional": false }
+  "devDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-fs": "*",
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-shell": "*",
+    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/schemastery": "*"
   }
 }

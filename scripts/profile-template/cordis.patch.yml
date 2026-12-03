@@ -1,0 +1,56 @@
+# ops-web profile 的用户 patch 层。
+#
+# 这一层在 bundle 层之后应用，用来：
+#   1. 关掉巡检 agent 不需要的 DSH 自带工具（被 disable 的工具在 prompt 里不可见，
+#      执行也不会发生）；
+#   2. 把 sandbox 设为 workspace-write；
+#   3. 把报告与审计目录指到本机可写位置。
+#
+# 注意：patch 的 id 是**配置行的短 id**（`tools`、`sandbox`、`tool-bash`），
+# 不是包名（`@deepseek-ai/dsh-tools`）。写包名会得到
+# `patch: entry "..." not found` 的警告，且不会生效。
+# 用 `dsh --profile <name> --dump-config | grep '^- id:'` 查看真实 id。
+#
+# 设计理由：docs/scope-and-boundaries.md#security
+
+# 通用 shell 与写类工具逐个关掉。这些行都由 dsh-base 提供。
+- id: tool-bash
+  disabled: true
+- id: tool-pwsh
+  disabled: true
+- id: tool-fs
+  disabled: true
+- id: tool-fs-search
+  disabled: true
+- id: tool-web
+  disabled: true
+- id: web-search-deepseek
+  disabled: true
+- id: web-fetch-http
+  disabled: true
+- id: subprocess
+  disabled: true
+- id: tool-subagent
+  disabled: true
+- id: tool-subagent-fork
+  disabled: true
+- id: tool-workflow
+  disabled: true
+- id: tool-agent-team
+  disabled: true
+
+# 报告需要落盘，所以是 workspace-write 而非 read-only。
+# 理由：.agents/notes/proposed/architecture/2026-12-03-workspace-write-sandbox.md
+- id: sandbox
+  config:
+    defaultMode: workspace-write
+
+# 覆盖插件的目录到本机可写路径；本机没有 nginx/Redis 时先关掉对应适配器。
+- id: '@zzzc411/ops-sentinel'
+  config:
+    logRoots: ['/var/log', '/var/run', '/proc']
+    reportDir: '/var/dsh-ops/workspace/reports'
+    auditDir: '/var/dsh-ops/workspace/audit'
+    nginxEnabled: false
+    redisEnabled: false
+    certDomains: []

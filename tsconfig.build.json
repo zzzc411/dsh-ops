@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "outDir": "packages/ops/ops-sentinel/lib",
+    "rootDir": "packages/ops/ops-sentinel/src"
+  },
+  "include": ["packages/ops/ops-sentinel/src/**/*.ts"],
+  "exclude": ["node_modules", "packages/ops/ops-sentinel/tests"]
+}
