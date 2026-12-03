@@ -116,4 +116,4 @@
 
 ## v2 候选（不在当前范围）
 
-执行类工具（L2）、数据库/MQ 适配器、定时自动巡检、多机巡检。触发条件见 [scope-and-boundaries.md#deferred](scope-and-boundaries.md#deferred)。
+执行类工具（L2）、数据库/MQ 适配器、定时自动巡检（复用 DSH schedule，方案见 [决策记录](../.agents/notes/proposed/process/2026-12-03-schedule-over-systemd.md)）、多机巡检。触发条件见 [scope-and-boundaries.md#deferred](scope-and-boundaries.md#deferred)。

@@ -93,12 +93,43 @@ sudo cp session-cleanup.cron /etc/cron.d/dsh-ops-session-cleanup
 sudo -u dsh-ops /usr/local/bin/dsh-ops-session-cleanup.sh --dry-run
 ```
 
+## 定时自动巡检
+
+定时巡检用 DSH 自带的 `schedule`，不用 systemd timer。理由与约束见 [docs/scope-and-boundaries.md#定时自动巡检](../docs/scope-and-boundaries.md#定时自动巡检) 与 [决策记录](../.agents/notes/proposed/process/2026-12-03-schedule-over-systemd.md)。
+
+**前提**：web 进程必须常驻。schedule 的任务记录能跨重启保留，但 Host 没运行时不会投递；重启后错过的周期只补发最近一次。
+
+在浏览器里对 agent 说，或用 `schedule_create` 工具：
+
+```
+每天凌晨 2 点（Asia/Shanghai）巡检这台服务器，调用 ops_report 写报告。
+每次开一个新会话，不要复用旧的。
+```
+
+对应的任务参数：
+
+```json
+{
+  "title": "服务器巡检",
+  "prompt": "巡检这台服务器，调用 ops_report 写一份报告",
+  "timing": { "kind": "cron", "cron": { "expression": "0 2 * * *", "time_zone": "Asia/Shanghai" } },
+  "target": { "kind": "new" }
+}
+```
+
+- `target: new` 让每次投递创建一个新 session，历史不会滚成一个大上下文；
+- `new` 目标的最小间隔默认 60 秒，可用 `newSessionIntervalSeconds` 调整；
+- 每次投递产生的 session 由第 7 步的 cron 清理，无需额外处理。
+
+用 `schedule_list` 查看任务，`schedule_view` 看最近一次投递，`schedule_edit` 暂停或修改。
+
 ## 验证清单
 
 - [ ] `systemctl status dsh-ops-web` 是 active；
 - [ ] 浏览器访问域名能打开，且要求 Basic Auth；
 - [ ] DSH 登录页要求 token；
-- [ ] 8 个 ops 工具可见，DSH 自带的 bash/write/edit 不可见；
+- [ ] 8 个 ops 工具可见，无关工具（pwsh/fs/web/subagent 等）不可见；
+- [ ] `bash` 工具可见——插件依赖 `ctx.shell`，关掉会让插件停在 pending（见 [边界说明](../docs/scope-and-boundaries.md#主要剩余风险受控-shell)）；
 - [ ] 一次巡检能产出报告到 `/var/dsh-ops/workspace/reports/{date}/`；
 - [ ] `sudo -u dsh-ops sudo ls /root` 被拒绝；
 - [ ] 清理脚本 `--dry-run` 输出合理。

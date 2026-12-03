@@ -64,7 +64,13 @@ Kafka / RabbitMQ。**延后原因**：consumer lag 需要 broker 连接与 topic
 
 ### 定时自动巡检
 
-systemd timer + `dsh --profile headless`。**延后原因**：需要先证明单次巡检的质量（报告有用、误报可控）。**触发条件**：v1 手动巡检稳定运行两周后。
+用 DSH 自带的 `schedule`，**不是** systemd timer。
+
+选择 schedule 的理由：它原生支持 cron / rrule 时序、任务持久化、重启后恢复、错过的周期只补发最近一次，以及三种投递目标。其中 `target: { kind: 'new' }` 每次投递创建一个全新 session，正是"一次巡检一个干净上下文"想要的语义；`new` 目标还允许并行执行且自带 60 秒最小间隔。web profile 常驻，schedule 的 Host 就是它，无需额外进程。
+
+**延后原因**：需要先证明单次巡检的质量（报告有用、误报可控），否则只是把不准自动化。**触发条件**：v1 手动巡检稳定运行两周后。
+
+启用方式、任务参数与 session 堆积的配套清理见 [deploy/README.md](../deploy/README.md#定时自动巡检)。为什么不用 systemd timer 的记录见 [.agents/notes/proposed/process/2026-12-03-schedule-over-systemd.md](../.agents/notes/proposed/process/2026-12-03-schedule-over-systemd.md)。
 
 ### 多机巡检
 
