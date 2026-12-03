@@ -1,0 +1,6 @@
+# /etc/cron.d/dsh-ops-session-cleanup
+# 每天 04:00 清理旧的 DSH session 文件。
+# 理由：.agents/notes/proposed/process/2026-12-03-session-cleanup-cron.md
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+0 4 * * * dsh-ops /usr/local/bin/dsh-ops-session-cleanup.sh >> /var/dsh-ops/logs/session-cleanup.log 2>&1

@@ -1,0 +1,33 @@
+[Unit]
+Description=DSH Ops Sentinel (web profile)
+Documentation=https://github.com/zzzc411/dsh-ops
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dsh-ops
+Group=dsh-ops
+WorkingDirectory=/var/dsh-ops
+
+# API Key 从文件读取，不进命令行、不进进程环境变量列表。
+EnvironmentFile=/var/dsh-ops/.env
+
+# 只绑 loopback；外部访问一律经 Caddy 反向代理。
+ExecStart=/usr/local/bin/dsh --profile ops-web --no-open
+Restart=on-failure
+RestartSec=10
+
+# 加固：禁止提升权限、只允许写工作区。
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/var/dsh-ops/workspace /var/dsh-ops/logs
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

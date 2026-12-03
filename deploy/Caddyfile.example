@@ -1,0 +1,38 @@
+# /etc/caddy/Caddyfile
+# Caddy 负责 TLS 与认证；DSH 只监听 127.0.0.1，不直接暴露。
+#
+# 生成密码哈希：caddy hash-password
+# 设计理由：docs/scope-and-boundaries.md#security
+
+ops.example.com {
+	# 第一层认证：HTTP Basic Auth。
+	basic_auth {
+		dsh-admin $2a$14$REPLACE_WITH_CADDY_HASH_PASSWORD_OUTPUT
+	}
+
+	# 安全响应头。
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+	}
+
+	# 反向代理到本地 DSH。
+	reverse_proxy 127.0.0.1:5570 {
+		# DSH 的 WebSocket / SSE 流式连接需要长超时。
+		flush_interval -1
+	}
+
+	# 请求体上限，防大文件上传。
+	request_body {
+		max_size 10MB
+	}
+
+	log {
+		output file /var/log/caddy/ops-access.log {
+			roll_size 50MiB
+			roll_keep 5
+		}
+	}
+}

@@ -1,0 +1,27 @@
+{
+  "name": "dsh-ops",
+  "private": true,
+  "type": "module",
+  "description": "Read-only ops patrol agent as a DeepSeek Harness plugin",
+  "license": "MIT",
+  "author": "zzzc411",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zzzc411/dsh-ops.git"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint packages --ext .ts",
+    "check:docs": "node scripts/check-docs.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
