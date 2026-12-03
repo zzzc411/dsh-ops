@@ -1,0 +1,36 @@
+{
+  "name": "@zzzc411/ops-sentinel",
+  "version": "0.1.0-alpha.0",
+  "description": "Read-only ops patrol tools for DeepSeek Harness: logs, disk, processes, services, certificates, nginx, Redis",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types/**/*.d.ts",
+    "src",
+    "cordis.patch.yml",
+    "locale/*.json"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "*",
+    "@deepseek-ai/dsh-shell": "*",
+    "@deepseek-ai/dsh-fs": "*",
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/schemastery": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": { "optional": false },
+    "@deepseek-ai/dsh-shell": { "optional": false },
+    "@deepseek-ai/dsh-fs": { "optional": false }
+  }
+}
