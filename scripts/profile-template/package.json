@@ -2,13 +2,17 @@
   "name": "dsh-profile-ops-web",
   "private": true,
   "dependencies": {
-    "@zzzc411/ops-sentinel": "link:/root/plugins/ops-sentinel"
+    "@zzzc411/ops-sentinel": "link:/root/plugins/ops-sentinel",
+    "dsh-codebuddy-cli": "^0.4.15",
+    "dsh-context": "^0.90.1"
   },
   "dsh": {
     "profile": {
       "bundles": [
         "@deepseek-ai/dsh-base",
-        "@deepseek-ai/dsh-web-app"
+        "@deepseek-ai/dsh-web-app",
+        "dsh-codebuddy-cli",
+        "dsh-context"
       ]
     }
   }

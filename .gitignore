@@ -18,3 +18,7 @@ package-lock.json
 # 临时调试脚本
 .tmp-wsl/
 
+
+# 凭据临时副本，永不应存在
+.tmp-accounts*.json
+
