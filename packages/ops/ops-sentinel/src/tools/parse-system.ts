@@ -101,6 +101,30 @@ export interface CertificateExpiry {
 /** 命令行截断长度。 */
 const MAX_COMMAND_LENGTH = 160
 
+/**
+ * 把命令输出里的计数字段解析成非负整数，解析不出来时返回 0。
+ *
+ * 工具输出必须是无损 JSON，`NaN` 与 `Infinity` 会让 DSH 拒收整个结果，
+ * 所以任何 `parseInt` 的结果都要在这里收口，不允许裸奔到返回值里。
+ * @param text - 数字文本，可能带 `-` 这类占位。
+ * @returns 有限的非负整数。
+ */
+function parseCount(text: string | undefined): number {
+  const value = Number.parseInt(text ?? '', 10)
+  return Number.isFinite(value) && value >= 0 ? value : 0
+}
+
+/**
+ * 把百分比字段解析成 0..100 的整数，解析不出来时返回 0。
+ * @param text - 形如 `12%` 或 `-` 的文本。
+ * @returns 有限的 0..100 整数。
+ */
+function parsePercent(text: string | undefined): number {
+  const value = Number.parseInt((text ?? '').replace('%', ''), 10)
+  if (!Number.isFinite(value)) return 0
+  return Math.min(100, Math.max(0, value))
+}
+
 /** 解析 `df -h --output=source,fstype,size,used,avail,pcent,target` 的输出。 */
 export function parseDf(output: string): FilesystemUsage[] {
   const rows: FilesystemUsage[] = []
@@ -118,7 +142,7 @@ export function parseDf(output: string): FilesystemUsage[] {
       size: size!,
       used: used!,
       avail: avail!,
-      usePercent: Number.parseInt(pcent!.replace('%', ''), 10),
+      usePercent: parsePercent(pcent),
       mount: rest.join(' '),
     })
   }
@@ -135,11 +159,14 @@ export function parseDfInodes(output: string): InodeUsage[] {
     const parts = trimmed.split(/\s+/)
     if (parts.length < 6) continue
     const [source, total, used, , pcent, ...rest] = parts
+    // drvfs 之类的文件系统（WSL 挂载的 Windows 盘）把 IUse% 报成 `-`，
+    // 因为那条路径没有有意义的 inode 计数。解析成 NaN 会让输出不再是
+    // 无损 JSON，DSH 会拒收整个工具结果，所以这里退化成 null。
     rows.push({
       source: source!,
-      total: Number.parseInt(total!, 10),
-      used: Number.parseInt(used!, 10),
-      usePercent: Number.parseInt(pcent!.replace('%', ''), 10),
+      total: parseCount(total),
+      used: parseCount(used),
+      usePercent: parsePercent(pcent),
       mount: rest.join(' '),
     })
   }
@@ -172,6 +199,7 @@ export function parsePs(output: string): ProcessEntry[] {
     const pid = Number.parseInt(parts[1]!, 10)
     const cpu = Number.parseFloat(parts[2]!)
     const mem = Number.parseFloat(parts[3]!)
+    // 任何一项不是有限数就跳过这一行：宁可少一行，也不能让 NaN 进返回值。
     if (!Number.isFinite(pid) || !Number.isFinite(cpu) || !Number.isFinite(mem)) continue
     const command = parts.slice(10).join(' ')
     rows.push({

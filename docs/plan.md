@@ -108,6 +108,25 @@
 | 8.3 | systemd 服务 | 未开始 |
 | 8.4 | session 清理 cron | 未开始 |
 
+## P9 多子代理编排（进行中）
+
+主 agent 派三个子代理并行巡检（system / logs / middleware），汇总后出报告。设计见 [plan-orchestration.md](plan-orchestration.md)，实测见 [testing-orchestration-3way.md](testing-orchestration-3way.md)。
+
+| # | 任务 | 验收 | 状态 |
+|---|---|---|---|
+| 9.1 | 恢复 `tool-subagent`（web-app 默认关闭，需显式 `disabled: false`） | dump 显示 enabled | 完成 |
+| 9.2 | Config 加 `orchestratorEnabled` / `orchestratorMaxChildren` | 单元测试 | 完成 |
+| 9.3 | 编排 persona（3 路分组 + 文本契约） | 进 system prompt | 完成 |
+| 9.4 | WSL 装 nginx + redis + 造测试数据 | `stub_status` 可读 | 完成 |
+| 9.5 | 第 1 轮 3 路并发实跑 | 出报告，发现 `ops_inspect_disk` NaN 缺陷 | 完成 |
+| 9.6 | 修 NaN 缺陷（drvfs 的 `-` 百分比） | 3 个新测试 | 完成 |
+| 9.7 | 第 2 轮实跑 | 暴露 `MALFORMED_RESPONSE` | 完成 |
+| 9.8 | 修 persona 内嵌 JSON 模板问题 | 改为文本契约 | 完成 |
+| 9.9 | 第 3 轮实跑 | 全工具 0 失败，报告正常 | 完成 |
+| 9.10 | 把测试夹具移出生产日志路径 | 巡检不再误报夹具 | 未开始 |
+| 9.11 | 连续 3 轮验证无 `MALFORMED_RESPONSE` | 概率故障确认消除 | 未开始 |
+| 9.12 | 扩到 7 路（可选） | 确认限流与 `maxActiveSubagents` | 未开始 |
+
 ## 每日纪律
 
 - 每天结束更新本文件的"状态"列，只改状态不改历史。

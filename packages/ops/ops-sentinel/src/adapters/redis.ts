@@ -32,6 +32,14 @@ export interface RedisThresholds {
 /** 慢日志命令摘要的最大长度。 */
 const MAX_COMMAND_LENGTH = 200
 
+/**
+ * 评估内存碎片率所需的最小已用内存。
+ *
+ * 低于这个量级时碎片率主要由分配器的固定开销决定，与真实的碎片化无关，
+ * 对它的告警会变成每次巡检都出现的噪音。
+ */
+const MIN_BYTES_FOR_FRAGMENTATION_WARNING = 16 * 1024 * 1024
+
 /** `INFO` 里需要提取的标量字段，键是 INFO 的键名，值是它在 `RedisInspection` 上的落点。 */
 const INFO_STRING_FIELDS: Readonly<Record<string, 'version'>> = {
   redis_version: 'version',
@@ -305,10 +313,14 @@ export function evaluateRedisWarnings(
   const warnings: string[] = []
 
   const fragmentation = data.fragmentationRatio ?? null
-  if (fragmentation !== null && fragmentation > thresholds.fragmentation) {
+  const used = data.usedMemoryBytes ?? 0
+  // 碎片率在小数据量下没有意义：只存几 MB 时分配器开销就能把比值推到 10 以上，
+  // 此时建议重启或调分配器都是误导。低于下限不告警，读数仍保留在字段里。
+  if (fragmentation !== null && fragmentation > thresholds.fragmentation
+    && used >= MIN_BYTES_FOR_FRAGMENTATION_WARNING) {
     warnings.push(
       `内存碎片率 ${fragmentation.toFixed(2)} 超过阈值 ${thresholds.fragmentation}，`
-      + `已用 ${data.usedMemoryBytes ?? 0} 字节，实际占用更高；建议人工评估重启或调整分配器。`,
+      + `已用 ${used} 字节，实际占用更高；建议人工评估重启或调整分配器。`,
     )
   }
 

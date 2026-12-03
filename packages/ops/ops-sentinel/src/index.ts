@@ -26,6 +26,7 @@ import { applyReportTool } from './tools/report.ts'
 import { applyOpsGuard } from './policy/guard.ts'
 import { applyAuditObserver } from './policy/audit.ts'
 import { PATROL_PERSONA } from './persona/patrol.ts'
+import { ORCHESTRATOR_PERSONA } from './persona/orchestrator.ts'
 
 /**
  * Loader 读取的配置 schema。
@@ -57,6 +58,15 @@ export function apply(ctx: Context, config: ConfigShape): void {
     order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX') + 1,
     text: PATROL_PERSONA,
   })
+
+  // 编排规则单独一段：关闭编排时不进 prompt，省 token 也避免模型误用子代理。
+  if (resolved.orchestratorEnabled) {
+    ctx.systemPrompt.section({
+      name: 'ops:orchestrator',
+      order: ctx.systemPrompt.getSectionOrder('DEPLOYMENT_PERSONA_PREFIX') + 2,
+      text: ORCHESTRATOR_PERSONA,
+    })
+  }
 
   // 系统层工具：磁盘、进程、服务、证书。
   applyInspectDiskTool(ctx, resolved)

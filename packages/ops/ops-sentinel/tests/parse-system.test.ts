@@ -41,6 +41,34 @@ describe('parseDfInodes', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ source: '/dev/vda1', total: 5242880, used: 123456, usePercent: 3 })
   })
+
+  // WSL 把 Windows 盘挂成 drvfs，那几条的 IUse% 是 `-`。
+  // 直接 parseInt 会得到 NaN，而 NaN 让工具输出不再是无损 JSON，
+  // DSH 会拒收整个结果并把工具调用判为失败。
+  it('drvfs 的 `-` 百分比退化成 0 而不是 NaN', () => {
+    const output = [
+      'Filesystem      Inodes   IUsed    IFree IUse% Mounted on',
+      'none            991488       5   991483    1% /mnt/wsl',
+      'drivers            999 -999001  1000000     - /usr/lib/wsl/drivers',
+      'C:\\                999 -999001  1000000     - /mnt/c',
+    ].join('\n')
+    const rows = parseDfInodes(output)
+    expect(rows).toHaveLength(3)
+    for (const row of rows) {
+      expect(Number.isFinite(row.usePercent)).toBe(true)
+      expect(Number.isFinite(row.total)).toBe(true)
+      expect(Number.isFinite(row.used)).toBe(true)
+    }
+    expect(rows[1]).toMatchObject({ source: 'drivers', usePercent: 0, mount: '/usr/lib/wsl/drivers' })
+    // 负数 inode 计数同样不能漏进返回值。
+    expect(rows[1]?.used).toBe(0)
+  })
+
+  it('整行都是占位符时也不产生 NaN', () => {
+    const rows = parseDfInodes('x - - - - /mnt/z')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ total: 0, used: 0, usePercent: 0 })
+  })
 })
 
 describe('parseDu', () => {

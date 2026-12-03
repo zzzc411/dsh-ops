@@ -48,6 +48,16 @@ export interface Config {
   redisHitRateWarning?: number
   /** 单条 shell 命令的超时毫秒数。 */
   shellTimeoutMs?: number
+  /**
+   * 是否启用多子代理编排模式。
+   *
+   * 开启时 system prompt 加入编排规则：主 agent 把探测维度派给子代理并行执行，
+   * 汇总结构化结果后决策。关闭时退回单体顺序巡检。
+   * 设计见 `docs/plan-orchestration.md`。
+   */
+  orchestratorEnabled?: boolean
+  /** 编排时建议派出的最大并行子代理数；超过宿主 `maxActiveSubagents` 时以宿主为准。 */
+  orchestratorMaxChildren?: number
 }
 
 /** schemastery 的配置 schema。 */
@@ -71,6 +81,8 @@ export const Config: z<Config> = z.object({
   redisFragmentationWarning: z.number().default(1.5),
   redisHitRateWarning: z.number().default(0.7),
   shellTimeoutMs: z.number().default(15_000),
+  orchestratorEnabled: z.boolean().default(false),
+  orchestratorMaxChildren: z.number().default(3),
 })
 
 /** 填完默认值并校验过跨字段约束的配置。 */
@@ -106,6 +118,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
   assertPositiveInteger('extractMaxOutputBytes', resolved.extractMaxOutputBytes)
   assertPositiveInteger('extractTopErrors', resolved.extractTopErrors)
   assertPositiveInteger('shellTimeoutMs', resolved.shellTimeoutMs)
+  assertPositiveInteger('orchestratorMaxChildren', resolved.orchestratorMaxChildren)
   if (resolved.logRoots.length === 0) {
     throw new Error('ops-sentinel: logRoots must not be empty')
   }

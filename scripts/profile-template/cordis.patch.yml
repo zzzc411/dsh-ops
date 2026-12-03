@@ -1,12 +1,14 @@
 # ops-web profile 的用户 patch 层。
 #
-# 这一层在 bundle 层之后应用。本文件的职责只剩两条：
-#   1. 关掉与巡检无关、且会扩大攻击面的通用工具；
-#   2. 把报告与审计目录指到本机可写位置。
+# 这一层在 bundle 层之后应用，职责：
+#   1. 用 insert + name 声明插件行（不能靠 bundles 列包名，见下方注释）；
+#   2. 关掉与巡检无关、会扩大攻击面的通用工具；
+#   3. 把报告与审计目录指到本机可写位置；
+#   4. 打开 nginx 与 redis 适配器。
 #
 # **不要在这里列插件包名**。profile 的 `dsh.profile.bundles` 里列包名会让 DSH
 # 插入一行"只有 id 没有 name"的配置行，兼容性 preflight 读 `undefined.startsWith`
-# 会崩溃并把整行 disable。插件行由插件自己的 bundle patch 用 `insert` + `name` 声明。
+# 会崩溃并把整行 disable。
 #
 # **id 是配置行的短 id**（`tool-pwsh`、`sandbox`），不是包名。
 # 写包名会得到 `patch: entry "..." not found` 的警告，且不会生效。
@@ -15,21 +17,72 @@
 # 设计理由：docs/scope-and-boundaries.md#security
 
 # 插件行必须写在这里，用 insert + name 声明。
-#
-# 不能靠 `dsh.profile.bundles` 列包名：DSH 会给它插入一行只有 id 没有 name 的
-# 配置行，兼容性 preflight 读 `undefined.startsWith(...)` 抛错并把整行 disable。
-# 也不能只把插件留在 bundles 之外而不写这一行：那样它的 bundle patch 不会被加载，
-# 整行根本不存在。insert + name 是唯一能同时满足两边的写法。
 - insert:
     - id: '@zzzc411/ops-sentinel'
       name: '@zzzc411/ops-sentinel'
       config:
-        logRoots: ['/var/log', '/var/run', '/proc']
+        # /var/log/ops-fixtures 是本机测试夹具的目录（见 seed-wsl-fixtures.sh）。
+        # 生产部署时删掉这一项，只留真实日志根。
+        logRoots: ['/var/log', '/var/log/ops-fixtures', '/var/run', '/proc']
         reportDir: '/var/dsh-ops/workspace/reports'
         auditDir: '/var/dsh-ops/workspace/audit'
-        nginxEnabled: false
-        redisEnabled: false
-        certDomains: []
+        # 编排：主 agent 派子代理并行探测。见 docs/plan-orchestration.md
+        orchestratorEnabled: true
+        # WSL 里已装 nginx 与 redis，打开两个适配器做真实测试。
+        nginxEnabled: true
+        redisEnabled: true
+        nginxStatusUrl: 'http://127.0.0.1/nginx_status'
+        redisHost: '127.0.0.1'
+        redisPort: 6379
+        redisAuthEnv: 'REDISCLI_AUTH'
+        certDomains: ['example.com']
+
+    # 子代理专用 preset。
+    #
+    # 为什么需要：`preset-standard` 是独立的子插件树，自己声明了 tool-fs-search、
+    # tool-web 等工具，顶层的 disable 管不到它。第 4 轮实测里子代理用 glob 列了
+    # 目录，就是走这条路。
+    #
+    # 为什么不用 patch 改 `preset-standard`：DSH 对 group 的 `config` 是整体替换，
+    # 列几项就会把其余二十几项删掉（实测 24 → 6）。改成新增一个 preset，
+    # 只列子代理真正需要的行，互不影响。
+    - id: preset-ops-patrol
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ops-patrol
+        order: 50
+        plugins:
+          # 子代理需要一个不被巡检 persona 干扰的身份。
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: You are a patrol sub-agent. You inspect one dimension and report back. Do exactly what the delegation asks and nothing more.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          # tool-bash 保留：插件依赖 ctx.shell，关掉会让 ops 工具不注册。
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: compaction
+            name: '@deepseek-ai/dsh-compaction-basic'
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+          - id: delegation
+            name: cordis:group
+            group: true
+            config:
+              # 子代理不能再派子代理：maxDepth 1 已经禁止，这里不挂 tool-subagent。
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  interrupt: false
 
 # tool-bash 与 subprocess 必须保留：前者是 ctx.shell 的消费者，后者是它的上游。
 # 关掉任一都会让 ops-sentinel 永远 pending（工具不注册且不报错）。
@@ -47,17 +100,45 @@
   disabled: true
 - id: web-fetch-http
   disabled: true
-- id: tool-subagent
-  disabled: true
-- id: tool-subagent-fork
-  disabled: true
 - id: tool-workflow
   disabled: true
 - id: tool-agent-team
   disabled: true
+
+# 注意：tool-subagent 与 tool-subagent-fork 必须**保持启用**——
+# 主 agent 靠它们派发子代理。
+# dsh-web-app bundle 默认把这两个关掉，所以这里必须显式打开，
+# 只"不写 disable"是不够的。
+- id: tool-subagent
+  disabled: false
+- id: tool-subagent-fork
+  disabled: false
+- id: tool-subagent-control
+  disabled: false
 
 # 报告需要落盘，所以是 workspace-write 而非 read-only。
 # 理由：.agents/notes/proposed/architecture/2026-12-03-workspace-write-sandbox.md
 - id: sandbox
   config:
     defaultMode: workspace-write
+
+# ---------------------------------------------------------------------------
+# 子代理的工具集由专用 preset 决定，不改 `preset-standard`。
+#
+# 第 4 轮实测发现：顶层关掉 `tool-fs-search` 之后，子代理仍能调用 `glob`，
+# 因为 `preset-standard` 是独立的子插件树，自己声明了 `tool-fs-search`。
+#
+# 但**不要**去 patch `preset-standard` 的 `plugins` 数组：DSH 对 group 的
+# `config` 是整体替换，列几项就会把其它二十几项（tool-schedule、skill、planning、
+# tool-todo、delegation…）全部删掉。实测确认过：24 项被替换成 6 项。
+#
+# 正确做法是给 `tool-subagent` 指定一个专用 preset（见下方 `agentPreset`），
+# 由那个 preset 决定子代理看得到哪些工具。
+# ---------------------------------------------------------------------------
+- id: tool-subagent
+  config:
+    provider: spawn
+    toolName: subagent
+    # 子代理用专用 preset，不用 standard。preset 定义见 opsPatrolPreset.ts。
+    agentPreset: ops-patrol
+    maxDepth: 1

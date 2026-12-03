@@ -398,12 +398,43 @@ describe('parseRedisSlowlog', () => {
 
 describe('evaluateRedisWarnings', () => {
   const THRESHOLDS = { fragmentation: 2, hitRate: 0.8 }
+  /** 超过碎片率告警下限的已用内存，让碎片率评估生效。 */
+  const ENOUGH_MEMORY = 64 * 1024 * 1024
 
   it('碎片率超过阈值时告警', () => {
-    const warnings = evaluateRedisWarnings({ fragmentationRatio: 2.34, hitRate: 0.99 }, THRESHOLDS)
+    const warnings = evaluateRedisWarnings(
+      { fragmentationRatio: 2.34, hitRate: 0.99, usedMemoryBytes: ENOUGH_MEMORY },
+      THRESHOLDS,
+    )
     expect(warnings).toHaveLength(1)
     expect(warnings[0]).toContain('碎片率')
     expect(warnings[0]).toContain('2.34')
+  })
+
+  // 小数据量下碎片率由分配器固定开销主导，对它的告警会变成每次巡检都出现的噪音。
+  it('已用内存低于下限时，高碎片率不告警', () => {
+    const warnings = evaluateRedisWarnings(
+      { fragmentationRatio: 14.34, hitRate: 0.99, usedMemoryBytes: 1024 * 1024 },
+      THRESHOLDS,
+    )
+    expect(warnings).toEqual([])
+  })
+
+  it('已用内存恰好达到下限时，高碎片率照常告警', () => {
+    const warnings = evaluateRedisWarnings(
+      { fragmentationRatio: 3, hitRate: 0.99, usedMemoryBytes: 16 * 1024 * 1024 },
+      THRESHOLDS,
+    )
+    expect(warnings).toHaveLength(1)
+  })
+
+  it('碎片率被抑制时，命中率问题仍然告警', () => {
+    const warnings = evaluateRedisWarnings(
+      { fragmentationRatio: 14.34, hitRate: 0.1, usedMemoryBytes: 1024 },
+      THRESHOLDS,
+    )
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain('命中率')
   })
 
   it('命中率低于阈值时告警', () => {
@@ -414,7 +445,10 @@ describe('evaluateRedisWarnings', () => {
   })
 
   it('两项都超阈值时给出两条告警', () => {
-    expect(evaluateRedisWarnings({ fragmentationRatio: 3, hitRate: 0.1 }, THRESHOLDS)).toHaveLength(2)
+    expect(evaluateRedisWarnings(
+      { fragmentationRatio: 3, hitRate: 0.1, usedMemoryBytes: ENOUGH_MEMORY },
+      THRESHOLDS,
+    )).toHaveLength(2)
   })
 
   it('指标健康时没有告警', () => {
@@ -422,7 +456,10 @@ describe('evaluateRedisWarnings', () => {
   })
 
   it('恰好等于阈值不告警（严格大于 / 严格小于）', () => {
-    expect(evaluateRedisWarnings({ fragmentationRatio: 2, hitRate: 0.8 }, THRESHOLDS)).toEqual([])
+    expect(evaluateRedisWarnings(
+      { fragmentationRatio: 2, hitRate: 0.8, usedMemoryBytes: ENOUGH_MEMORY },
+      THRESHOLDS,
+    )).toEqual([])
   })
 
   it('指标未知时不告警，避免把采集失败报成异常', () => {
