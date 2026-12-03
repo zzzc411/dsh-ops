@@ -1,21 +1,40 @@
 # ops-web profile 的用户 patch 层。
 #
-# 这一层在 bundle 层之后应用，用来：
-#   1. 关掉巡检 agent 不需要的 DSH 自带工具（被 disable 的工具在 prompt 里不可见，
-#      执行也不会发生）；
-#   2. 把 sandbox 设为 workspace-write；
-#   3. 把报告与审计目录指到本机可写位置。
+# 这一层在 bundle 层之后应用。本文件的职责只剩两条：
+#   1. 关掉与巡检无关、且会扩大攻击面的通用工具；
+#   2. 把报告与审计目录指到本机可写位置。
 #
-# 注意：patch 的 id 是**配置行的短 id**（`tools`、`sandbox`、`tool-bash`），
-# 不是包名（`@deepseek-ai/dsh-tools`）。写包名会得到
-# `patch: entry "..." not found` 的警告，且不会生效。
-# 用 `dsh --profile <name> --dump-config | grep '^- id:'` 查看真实 id。
+# **不要在这里列插件包名**。profile 的 `dsh.profile.bundles` 里列包名会让 DSH
+# 插入一行"只有 id 没有 name"的配置行，兼容性 preflight 读 `undefined.startsWith`
+# 会崩溃并把整行 disable。插件行由插件自己的 bundle patch 用 `insert` + `name` 声明。
+#
+# **id 是配置行的短 id**（`tool-pwsh`、`sandbox`），不是包名。
+# 写包名会得到 `patch: entry "..." not found` 的警告，且不会生效。
+# 查看真实 id：`dsh --profile <name> --dump-config | grep '^- id:'`
 #
 # 设计理由：docs/scope-and-boundaries.md#security
 
-# 通用 shell 与写类工具逐个关掉。这些行都由 dsh-base 提供。
-- id: tool-bash
-  disabled: true
+# 插件行必须写在这里，用 insert + name 声明。
+#
+# 不能靠 `dsh.profile.bundles` 列包名：DSH 会给它插入一行只有 id 没有 name 的
+# 配置行，兼容性 preflight 读 `undefined.startsWith(...)` 抛错并把整行 disable。
+# 也不能只把插件留在 bundles 之外而不写这一行：那样它的 bundle patch 不会被加载，
+# 整行根本不存在。insert + name 是唯一能同时满足两边的写法。
+- insert:
+    - id: '@zzzc411/ops-sentinel'
+      name: '@zzzc411/ops-sentinel'
+      config:
+        logRoots: ['/var/log', '/var/run', '/proc']
+        reportDir: '/var/dsh-ops/workspace/reports'
+        auditDir: '/var/dsh-ops/workspace/audit'
+        nginxEnabled: false
+        redisEnabled: false
+        certDomains: []
+
+# tool-bash 与 subprocess 必须保留：前者是 ctx.shell 的消费者，后者是它的上游。
+# 关掉任一都会让 ops-sentinel 永远 pending（工具不注册且不报错）。
+# 由此 v1 是"只读巡检 + 受控 shell"，见
+# .agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md
 - id: tool-pwsh
   disabled: true
 - id: tool-fs
@@ -27,8 +46,6 @@
 - id: web-search-deepseek
   disabled: true
 - id: web-fetch-http
-  disabled: true
-- id: subprocess
   disabled: true
 - id: tool-subagent
   disabled: true
@@ -44,13 +61,3 @@
 - id: sandbox
   config:
     defaultMode: workspace-write
-
-# 覆盖插件的目录到本机可写路径；本机没有 nginx/Redis 时先关掉对应适配器。
-- id: '@zzzc411/ops-sentinel'
-  config:
-    logRoots: ['/var/log', '/var/run', '/proc']
-    reportDir: '/var/dsh-ops/workspace/reports'
-    auditDir: '/var/dsh-ops/workspace/audit'
-    nginxEnabled: false
-    redisEnabled: false
-    certDomains: []

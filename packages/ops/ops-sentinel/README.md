@@ -63,3 +63,6 @@ DeepSeek Harness 的只读运维巡检插件。注册 8 个只读工具、1 个�
 - **中间件适配器只做采集**：`ops_inspect_nginx` 与 `ops_inspect_redis` 报告状态与阈值告警，不做根因分析。
 - **`stub_status` 需要人工开启**：未开启时工具返回 warning，不视为错误。
 - **摘要提取依赖手写规则**：非标准日志格式可能匹配不到错误行，此时需要使用 `raw` 模式。
+- **`shell` 服务不可用时不注册任何工具**：本包的 `inject` 是 `["tools","systemPrompt","shell","fs"]`，`shell` 由 `@deepseek-ai/dsh-bash-sandbox` 提供。宿主 profile 关掉 `subprocess` 或 `tool-bash` 时，DSH 把本包记为 `pending (waiting for service: shell)`，进程照常启动但 8 个工具一个都不会出现，且不报错。确认办法是看启动日志里有没有这一行。
+- **插件行必须带 `name`**：profile 的 `dsh.profile.bundles` 列出本包时，DSH 会插入一行只有 `id`、没有 `name` 的配置行。兼容性 preflight 用 `name` 解析 manifest，解析失败会 disable 整行并报 `its declared dsh requirements cannot be validated: Cannot read properties of undefined (reading 'startsWith')`。正确写法是把本包从 bundle 列表移出，在 `cordis.patch.yml` 里用 `insert` 声明 `id` 与 `name` 同为本包名的行。
+- **web 界面需要 `dsh-web-app`**：宿主 profile 只列 `dsh-base` 时 `dsh --profile ops-web` 不监听任何端口，也不报错。

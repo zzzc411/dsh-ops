@@ -19,7 +19,7 @@ ops.example.com {
 	}
 
 	# 反向代理到本地 DSH。
-	reverse_proxy 127.0.0.1:5570 {
+	reverse_proxy 127.0.0.1:3080 {
 		# DSH 的 WebSocket / SSE 流式连接需要长超时。
 		flush_interval -1
 	}

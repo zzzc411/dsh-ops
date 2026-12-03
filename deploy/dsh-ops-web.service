@@ -1,7 +1,7 @@
 [Unit]
 Description=DSH Ops Sentinel (web profile)
 Documentation=https://github.com/zzzc411/dsh-ops
-After=network.target
+After=network-online.target
 Wants=network-online.target
 
 [Service]
@@ -13,10 +13,17 @@ WorkingDirectory=/var/dsh-ops
 # API Key 从文件读取，不进命令行、不进进程环境变量列表。
 EnvironmentFile=/var/dsh-ops/.env
 
-# 只绑 loopback；外部访问一律经 Caddy 反向代理。
+# 端口按 DSH web 默认值 3080；Caddy 反代到同一地址。
+# --no-open 必须带：服务的 stdout 不是终端，打开浏览器既无用也会让启动路径报错。
 ExecStart=/usr/local/bin/dsh --profile ops-web --no-open
 Restart=on-failure
 RestartSec=10
+
+# 启动失败时把 wait-for-service 的清单留在 journal 里，便于判断是 profile 配错
+# 还是服务依赖没就绪。
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=dsh-ops-web
 
 # 加固：禁止提升权限、只允许写工作区。
 NoNewPrivileges=yes
