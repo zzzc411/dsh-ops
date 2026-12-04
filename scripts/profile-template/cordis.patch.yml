@@ -121,6 +121,20 @@
 - id: tool-subagent-control
   disabled: false
 
+# ---------------------------------------------------------------------------
+# 默认模型：CodeBuddy 的 Hy4 flash 免费档。
+#
+# 测试用免费额度，不消耗积分（状态栏显示"积分不可用 · Provider CodeBuddy"）。
+# 界面里手动选一次模型，DSH 会把同样的一行写回 profile patch——这里是把它
+# 固化进模板，避免 deploy 覆盖 profile 时把选择冲掉。
+#
+# 现有会话的选择优先于这个默认；这行只影响新建会话（包括定时巡检投递的会话）。
+# ---------------------------------------------------------------------------
+- id: agent-default-model
+  config:
+    provider: codebuddy-cli
+    model: hy4flash-free
+
 # 报告需要落盘，所以是 workspace-write 而非 read-only。
 #
 # **不要写 `- id: sandbox` + `defaultMode`。** 沙箱模式由 `sandbox-policy.mode` 与
