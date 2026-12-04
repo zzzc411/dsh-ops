@@ -19,6 +19,8 @@
     "check:docs": "node scripts/check-docs.mjs",
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:secrets:staged": "node scripts/check-secrets.mjs --staged",
+    "review": "node scripts/review-staged.mjs",
+    "review:all": "node scripts/review-staged.mjs --all",
     "check": "pnpm run check:secrets && pnpm run check:docs && pnpm run typecheck && pnpm run test",
     "install:hooks": "node scripts/install-hooks.mjs",
     "build": "tsc -p tsconfig.build.json",

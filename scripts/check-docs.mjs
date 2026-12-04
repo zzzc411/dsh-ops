@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** 需要扫描 Markdown 的目录与文件。 */
-const MARKDOWN_ROOTS = ['README.md', 'AGENTS.md', 'docs', '.agents', 'packages', 'deploy']
+const MARKDOWN_ROOTS = ['README.md', 'AGENTS.md', 'docs', '.agents', 'packages', 'deploy', 'skills']
 
 /** 相对链接的正则：捕获 `[text](target)` 中的 target。 */
 const LINK_RE = /\[([^\]]*)\]\(([^)\s]+)\)/g

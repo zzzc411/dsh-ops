@@ -442,4 +442,3 @@ async function waitForLine(file: string, timeoutMs = 2000): Promise<string> {
     await new Promise(resolve => setTimeout(resolve, 10))
   }
 }
-
