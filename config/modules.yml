@@ -1,0 +1,106 @@
+# 模块监控配置
+#
+# 这是 agent **不能改**的配置：它在 workspace 外，guard 不允许写。
+# 改它必须人工编辑或通过界面。
+#
+# 每个模块声明：开关、允许的工具、shell 权限、定时策略、关注点。
+# 字段语义见 docs/workspace-layout.md 与 packages/ops/ops-sentinel/README.md。
+
+version: 1
+
+# 全局默认，模块未声明时继承
+defaults:
+  # 只读：只有 ops_* 工具对模型可见
+  # 开放 shell：额外允许 bash（注意：bash 始终装在 profile 里，
+  #   因为插件的 ctx.shell 依赖它；这里控制的是模型能否调用）
+  shell: false
+  schedule:
+    enabled: false
+    cron: "0 2 * * *"
+    timezone: Asia/Shanghai
+
+modules:
+  nginx:
+    title: nginx
+    enabled: true
+    tools:
+      - ops_inspect_nginx
+      - ops_read_log
+    shell: false
+    schedule:
+      enabled: true
+      cron: "0 2 * * *"
+      timezone: Asia/Shanghai
+    # 日志根，用于 ops_read_log
+    logPaths:
+      - /var/log/nginx/error.log
+    focus: |
+      重点关注 upstream 超时、5xx 比例、连接数是否接近 worker_connections 上限。
+      stub_status 未开启时把"没有连接数指标"本身作为一条发现。
+
+  redis:
+    title: redis
+    enabled: true
+    tools:
+      - ops_inspect_redis
+    shell: false
+    schedule:
+      enabled: true
+      cron: "0 2 * * *"
+      timezone: Asia/Shanghai
+    focus: |
+      重点关注内存是否设了上限、命中率是否低于 70%、碎片率是否异常、
+      持久化状态是否 ok、慢日志是否出现新的命令模式。
+
+  agent:
+    title: AI 智能体（buildcloud-module-ai）
+    enabled: true
+    tools:
+      - ops_read_log
+      - ops_inspect_process
+    shell: false
+    schedule:
+      enabled: true
+      cron: "0 2 * * *"
+      timezone: Asia/Shanghai
+    # 这是**用户自己的 AI 服务**写出的日志，不是 DSH 的。
+    # 日志格式：%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{50}:%L - %msg
+    logPaths:
+      - /opt/buildcloud/logs/ai.out.log
+    # 需要解析的业务日志标记
+    markers:
+      - "[agent][开始]"
+      - "[agent][迭代"
+      - "[agent][结束]"
+      - "[agent][达到迭代上限]"
+      - "[agent][工具执行异常]"
+      - "[agentAsk][完成]"
+      - "[ToolRegistry]"
+      - "[KnowledgeSearchTool]"
+      - "[failover]"
+      - "[checkBudget]"
+    focus: |
+      走 traceId 链路：一次问答的迭代次数、工具调用数与成败、耗时、token 用量。
+      重点看：迭代是否顶到上限、工具是否频繁异常、备用供应商是否被启用、
+      预算是否触发熔断、平均耗时是否劣化。
+
+  system:
+    title: 系统
+    enabled: true
+    tools:
+      - ops_inspect_disk
+      - ops_inspect_process
+      - ops_inspect_service
+      - ops_inspect_cert
+    shell: false
+    schedule:
+      enabled: true
+      cron: "0 2 * * *"
+      timezone: Asia/Shanghai
+    services:
+      - nginx
+      - redis-server
+      - ssh
+    focus: |
+      磁盘与 inode 使用率、OOM 记录、systemd 单元是否卡在 auto-restart、
+      TLS 证书剩余天数。系统层的问题优先判断是否影响其它模块。

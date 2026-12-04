@@ -20,6 +20,19 @@ dsh-ops 是一个挂载在 DeepSeek Harness 上的运维巡检 Agent 插件。**
 
 **这条规则的执行是机械化的**，不是靠自觉：`pnpm run check:secrets` 在 `pnpm run check` 里，提交前必须通过。
 
+## 工作区与产物规范
+
+所有产出（报告、事故、经验、追踪）写在 `/var/dsh-ops/` 下，**不写进 DSH 的 session 目录**——那是 DSH 的领地，格式由它管。完整结构见 [docs/workspace-layout.md](docs/workspace-layout.md)。
+
+四条硬规则：
+
+1. **全局放全局，模块放模块。** 证据只来自一个模块就放 `modules/<模块>/`；跨两个及以上模块放 `global/`。**拿不准归模块**——误放模块多看一眼，误放全局污染所有上下文。
+2. **文件名时间戳在前**：`YYYY-MM-DDTHHmm_{类型}-{主体}.md`，用 `T` 不用空格（空格在 shell 与 URL 里都要转义）。`module.md` 是固定名，承载当前状态而非事件。
+3. **`config/`、`traces/`、`audit/` 在 workspace 外**，agent 不可写。监控配置、观测数据、审计记录都不能被被测对象改动。
+4. **经验只追加不改写。** `ops_record_lesson` 不能改 `module.md` 的基线表与历史行；基线变更需要人工确认。
+
+当前启用四个模块：`nginx`、`redis`、`agent`（你自己的 AI 服务，不是 DSH 本身）、`system`。
+
 ## 这个项目是什么，不是什么
 
 它是一个 **DSH 插件**，不是 DSH 的分叉，也不是从零自研的 Agent 框架。
@@ -33,7 +46,7 @@ dsh-ops 是一个挂载在 DeepSeek Harness 上的运维巡检 Agent 插件。**
 
 1. **v1 的 ops 工具全部只读；`bash` 保持启用。** 报告产出是 ops 工具唯一的写操作，且只能写 `reportDir`。`bash` 启用是因为插件的 `ctx.shell` 由它所属的插件链提供，关掉会让插件静默停在 pending——代价是模型仍可执行命令，约束落在 sandbox 与部署账号上。理由见 [.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md](.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md)。
 2. **v1 支持 nginx 与 Redis 两个中间件适配器。** 数据库（MySQL/PG）与 MQ（Kafka/RabbitMQ）明确不做，理由与 v2 路线见 [docs/scope-and-boundaries.md#deferred](docs/scope-and-boundaries.md#deferred-middleware)。
-3. **不做全栈可观测平台。** 不采集 Prometheus 指标，不接 OpenTelemetry，不做可视化大屏。它是"巡检 + 报告"，不是监控系统。
+3. **可观测性是自建的，不是接 Prometheus。** 链路数据来自两处：本插件自己的 `tools/result` 审计事件，以及**用户 AI 服务写出的日志**（按 traceId 聚合）。不接 Prometheus、不做 Grafana 式大屏、不做实时流式看板。JSONL 落盘 + 按需查询。
 4. **日志是不可信输入。** 防御放在动作层，不放在 prompt 层。日志原文不作为信任依据。
 5. **不改 DSH 核心。** 只用文档化的扩展点：`ctx.tools.register`、`ctx.tools.guard`、`tools/*` 事件、`ctx.systemPrompt.section`、`ctx.shell`、`ctx.fs`。
 6. **capability 是显式注册的。** 新增一个工具等于新增一个长期维护的安全面，必须有 Agent Note + 注入测试覆盖。
