@@ -11,5 +11,5 @@
     "rootDir": "packages/ops/ops-sentinel/src"
   },
   "include": ["packages/ops/ops-sentinel/src/**/*.ts"],
-  "exclude": ["node_modules", "packages/ops/ops-sentinel/tests"]
+  "exclude": ["node_modules", "packages/ops/ops-sentinel/tests", "packages/ops/ops-sentinel/src/client"]
 }

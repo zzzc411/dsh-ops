@@ -19,6 +19,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["packages/**/*.ts", "scripts/**/*.mjs"],
-  "exclude": ["node_modules"]
+  "include": ["packages/**/*.ts", "packages/**/*.tsx", "scripts/**/*.mjs"],
+  "exclude": ["node_modules", "packages/ops/ops-sentinel/src/client"]
 }
