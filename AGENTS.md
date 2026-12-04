@@ -44,7 +44,7 @@ dsh-ops 是一个挂载在 DeepSeek Harness 上的运维巡检 Agent 插件。**
 
 以下约束的完整论证在 [docs/scope-and-boundaries.md](docs/scope-and-boundaries.md)，这里只列规则：
 
-1. **v1 的 ops 工具全部只读；`bash` 保持启用。** 报告产出是 ops 工具唯一的写操作，且只能写 `reportDir`。`bash` 启用是因为插件的 `ctx.shell` 由它所属的插件链提供，关掉会让插件静默停在 pending——代价是模型仍可执行命令，约束落在 sandbox 与部署账号上。理由见 [.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md](.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md)。
+1. **v1 的 ops 工具全部只读；`bash` 保持启用。** 报告产出是 ops 工具唯一的写操作，且只能写 `reportDir`。`bash` 启用是因为插件的 `ctx.shell` 由它所属的插件链提供，关掉会让插件静默停在 pending——代价是模型仍可执行命令，约束落在 sandbox 与部署账号上。**`@deepseek-ai/dsh-web-app` 默认把它禁用，profile patch 末尾必须显式写 `- id: tool-bash` + `disabled: false`；放在文件中间会破坏 `insert:` 块的 YAML 结构。** 理由见 [.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md](.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md)。
 2. **v1 支持 nginx 与 Redis 两个中间件适配器。** 数据库（MySQL/PG）与 MQ（Kafka/RabbitMQ）明确不做，理由与 v2 路线见 [docs/scope-and-boundaries.md#deferred](docs/scope-and-boundaries.md#deferred-middleware)。
 3. **可观测性是自建的，不是接 Prometheus。** 链路数据来自两处：本插件自己的 `tools/result` 审计事件，以及**用户 AI 服务写出的日志**（按 traceId 聚合）。不接 Prometheus、不做 Grafana 式大屏、不做实时流式看板。JSONL 落盘 + 按需查询。
 4. **日志是不可信输入。** 防御放在动作层，不放在 prompt 层。日志原文不作为信任依据。

@@ -147,3 +147,15 @@
     # 子代理用专用 preset，不用 standard。preset 定义见 opsPatrolPreset.ts。
     agentPreset: ops-patrol
     maxDepth: 1
+# ---------------------------------------------------------------------------
+# 重新启用 tool-bash。
+#
+# @deepseek-ai/dsh-web-app 默认禁用 tool-bash / tool-pwsh / tool-jobs。
+# 但插件的 ctx.shell 依赖 tool-bash：关掉它，ops-sentinel 会永远停在
+# pending (waiting for service: shell)，8 个工具一个都不注册，且不报错。
+#
+# 这一段必须在文件**末尾**——DSH 按 patch 顺序应用，后写的覆盖先写的。
+# 模型该不该用 bash，由界面开关通过 tools.restrict 按会话控制（见 Phase D）。
+# ---------------------------------------------------------------------------
+- id: tool-bash
+  disabled: false
