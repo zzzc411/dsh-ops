@@ -1,55 +1,96 @@
 // @ts-nocheck
 /**
- * Browser half of ops-sentinel: registers the 运维监控 panel.
+ * 运维监控配置界面：卡片列表 + 详情页。
  *
- * @ts-nocheck 的原因：client 半区的类型来自 deepseek-harness workspace 的
- * `@deepseek-ai/dsh-client-*` 包，它们不发布到 npm（npm 上同名包是另一条
- * 0.0.1-rc.x 发布线，类型与运行中的 DSH 0.2.3-alpha.2 不一致）。esbuild 打包
- * 不查类型，运行时的 slot 契约由 DSH 在注册时校验（undeclared slot 直接报错）。
- * Host 半区仍在主 tsconfig 下全量类型检查。
+ * 当前阶段：UI 与交互完整，数据来自浏览器本地状态（config 的初始快照）。
+ * 持久化与 host 数据通道（typert remote）在下一阶段接入。
  *
- * 第一步只验证注册通路（Phase D 风险 2）：面板出现在左侧边栏，点开是一个
- * 说明页。数据通道（typert remote）在注册通路验证通过后再接。
- *
- * 规则来源：packages/client/AGENTS.md —— 组件只接 props，ctx 留在 apply 闭包。
+ * ctx discipline：组件只接 props，所有数据与回调从 apply 的 inject 注入。
  */
+
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { OpsMonitorPage } from './OpsMonitorPage.tsx'
+import { createConfigStore, type ModuleConfig, type OpsConfig } from './config-store.ts'
 
 const PANEL_ID = 'ops-monitor'
 
-/** 侧边栏面板与主页面所需的服务。 */
 export const inject = ['slots', 'locale']
 
-/** 面板文案。面板是唯一消费方，先用 apply 闭包常量；多语言化等有第二个消费方再做。 */
-const COPY = {
-  panel: '运维监控',
-  heading: '运维监控',
-  intro:
-    '四个模块的巡检配置（nginx / redis / agent / system）：开关、工具白名单、定时频率与提示词。' +
-    '当前版本是占位页：配置的读写通道还在接入中，请暂时用 config/modules.yml 直接编辑。',
-  files: [
-    { name: 'config/modules.yml', desc: '模块开关、工具白名单、定时频率' },
-    { name: 'workspace/modules/<模块>/module.md', desc: '模块基线与已知问题' },
-    { name: 'docs/workspace-layout.md', desc: '目录与命名规范' },
+/** 四个模块的初始配置（与 config/modules.yml 对齐）。 */
+const INITIAL: OpsConfig = {
+  modules: [
+    {
+      id: 'nginx',
+      title: 'nginx',
+      enabled: true,
+      tools: ['ops_inspect_nginx', 'ops_read_log'],
+      allowShell: false,
+      schedule: { enabled: true, cron: '0 2 * * *' },
+      prompt: '重点关注 upstream 超时、5xx 比例、连接数是否接近上限。',
+      lastPatrol: '2026-12-04 21:30',
+    },
+    {
+      id: 'redis',
+      title: 'redis',
+      enabled: true,
+      tools: ['ops_inspect_redis'],
+      allowShell: false,
+      schedule: { enabled: true, cron: '0 2 * * *' },
+      prompt: '重点看内存上限、命中率、碎片率、持久化状态、慢日志。',
+      lastPatrol: '2026-12-04 21:10',
+    },
+    {
+      id: 'agent',
+      title: 'AI 智能体',
+      enabled: true,
+      tools: ['ops_read_log', 'ops_inspect_process', 'ops_agent_traces'],
+      allowShell: false,
+      schedule: { enabled: true, cron: '0 2 * * *' },
+      prompt: '按 traceId 看迭代次数、工具成败、耗时、token、预算熔断。',
+      lastPatrol: '—',
+    },
+    {
+      id: 'system',
+      title: '系统',
+      enabled: true,
+      tools: ['ops_inspect_disk', 'ops_inspect_process', 'ops_inspect_service', 'ops_inspect_cert'],
+      allowShell: false,
+      schedule: { enabled: true, cron: '0 2 * * *' },
+      prompt: '磁盘与 inode、OOM、systemd 单元、证书到期。',
+      lastPatrol: '2026-12-04 21:39',
+    },
   ],
 }
+
+/** 全部可选工具。 */
+const ALL_TOOLS = [
+  'ops_inspect_nginx', 'ops_inspect_redis', 'ops_inspect_disk', 'ops_inspect_process',
+  'ops_inspect_service', 'ops_inspect_cert', 'ops_read_log', 'ops_report',
+  'ops_recall', 'ops_record_lesson', 'ops_agent_traces', 'ops_schedule', 'bash',
+]
 
 /**
  * 注册侧边栏入口与主页面。
  * @param ctx - 浏览器侧根上下文。
  */
 export function apply(ctx: ClientContext): void {
+  const store = createConfigStore(INITIAL)
+  const injected = {
+    store,
+    allTools: ALL_TOOLS,
+    note: '当前配置保存在浏览器会话内；写入 config/modules.yml 的通道正在接入。',
+  }
+
   ctx.effect(() => ctx.slots.register({
     name: 'sidebar.panellist',
     id: PANEL_ID,
     order: 30,
-    label: () => COPY.panel,
+    label: () => '运维监控',
   }, () => null), 'ops-sentinel: panel entry')
 
   ctx.effect(() => ctx.slots.register({
     name: 'main',
     key: PANEL_ID,
-    inject: () => COPY,
+    inject: () => injected,
   }, OpsMonitorPage), 'ops-sentinel: panel page')
 }
