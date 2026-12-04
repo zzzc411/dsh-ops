@@ -26,7 +26,23 @@ export interface OpsGuardConfig {
   readonly resolveRealPath?: RealPathResolver
   /** 拒绝时写进宿主日志的 logger；省略则不记。 */
   readonly logger?: GuardLogger
+  /**
+   * `ops_record_lesson` 允许写入的模块名。
+   *
+   * 省略时用 {@link DEFAULT_LESSON_SCOPES}。配成空数组等于禁止写经验——
+   * 这是一个有意义的配置（只读部署），所以空数组不当作"未配置"处理。
+   */
+  readonly allowedScopes?: readonly string[]
 }
+
+/** 默认允许写经验的模块名，与 `config/modules.yml` 对齐。 */
+export const DEFAULT_LESSON_SCOPES: readonly string[] = Object.freeze([
+  'global',
+  'nginx',
+  'redis',
+  'agent',
+  'system',
+])
 
 /**
  * guard 与审计层用到的最小 logger 接口。
@@ -135,25 +151,76 @@ export function checkOpsReadLog(
   return deny(target, verdict.resolved, config.logRoots)
 }
 
+/** 写经验的工具名。它写 `module.md` 与 `lessons/`，路径由 scope 推导，不由模型给。 */
+export const LESSON_TOOL = 'ops_record_lesson'
+
 /**
- * 注册 `ops_read_log` 的路径白名单 guard。
+ * 校验 `ops_record_lesson` 的 scope。
  *
- * 只拦 {@link GUARDED_TOOL}；其它工具直接弃权（返回 undefined），因为 guard 是
- * 全局的，不能因为本插件不认识某个工具名就把它拒掉。
+ * 路径不是你直接传的——由 `scope` 拼出 `{workspaceRoot}/modules/<scope>/...`。
+ * 所以危险点是 **scope 里的路径穿越**（`../../etc`），必须在 guard 里挡掉，
+ * 而不是指望工具内部再检查一遍。
+ * @param execution - 待校验的调用。
+ * @param allowedScopes - 允许的模块名。
+ * @returns 拒绝时返回 `{ reason, info }`；放行时返回 undefined。
+ */
+export function checkOpsRecordLesson(
+  execution: Readonly<ToolExecution>,
+  allowedScopes: readonly string[],
+): ToolGuardDenial | undefined {
+  const scope = readStringArg(execution.arguments, 'scope')
+  if (scope === null || scope.length === 0) {
+    return {
+      reason: `Access denied: ${LESSON_TOOL} requires a non-empty string "scope" argument.`,
+      info: { name: 'ScopeNotAllowed', code: 'SCOPE_NOT_ALLOWED' },
+    }
+  }
+  // 只接受纯字母数字与连字符，杜绝 `../`、`/`、`\` 这类穿越。
+  if (!/^[a-z0-9-]+$/.test(scope)) {
+    return {
+      reason:
+        `Access denied: scope "${scope}" contains characters other than [a-z0-9-]. ` +
+        'Module names may not contain path separators.',
+      info: { name: 'ScopeNotAllowed', code: 'SCOPE_NOT_ALLOWED' },
+    }
+  }
+  if (!allowedScopes.includes(scope)) {
+    return {
+      reason: `Access denied: scope "${scope}" is not in the allowed list (${allowedScopes.join(', ')}).`,
+      info: { name: 'ScopeNotAllowed', code: 'SCOPE_NOT_ALLOWED' },
+    }
+  }
+  return undefined
+}
+
+/**
+ * 注册本插件的 guard：`ops_read_log` 的路径白名单，与 `ops_record_lesson` 的 scope 白名单。
+ *
+ * 只拦这两个工具；其它工具直接弃权（返回 undefined），因为 guard 是全局的，
+ * 不能因为本插件不认识某个工具名就把它拒掉。
  * @param ctx - 提供 `tools.guard` 的上下文。
  * @param config - 白名单、可选的 realpath 注入与拒绝日志。
  * @returns 注册的 guard 的 disposer，由调用方通过 `ctx.effect` 管理生命周期。
  */
 export function applyOpsGuard(ctx: OpsGuardContext, config: OpsGuardConfig): () => void {
   const guard: ToolGuard = execution => {
-    if (execution.name !== GUARDED_TOOL) return undefined
-    const denial = checkOpsReadLog(execution, config)
-    // 拒绝也记一条 warn：guard 的返回只进模型与结果，宿主侧日志里留个痕迹，
-    // 便于事后确认"是不是有人在试路径穿越"。
-    if (denial !== undefined) {
-      config.logger?.warn(`${GUARDED_TOOL} denied by path guard: ${denial.reason}`)
+    if (execution.name === GUARDED_TOOL) {
+      const denial = checkOpsReadLog(execution, config)
+      // 拒绝也记一条 warn：guard 的返回只进模型与结果，宿主侧日志里留个痕迹，
+      // 便于事后确认"是不是有人在试路径穿越"。
+      if (denial !== undefined) {
+        config.logger?.warn(`${GUARDED_TOOL} denied by path guard: ${denial.reason}`)
+      }
+      return denial
     }
-    return denial
+    if (execution.name === LESSON_TOOL) {
+      const denial = checkOpsRecordLesson(execution, config.allowedScopes ?? DEFAULT_LESSON_SCOPES)
+      if (denial !== undefined) {
+        config.logger?.warn(`${LESSON_TOOL} denied by scope guard: ${denial.reason}`)
+      }
+      return denial
+    }
+    return undefined
   }
   return ctx.tools.guard(guard)
 }

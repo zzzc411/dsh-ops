@@ -77,10 +77,14 @@ describe('Config schema 的默认值', () => {
     expect(resolvedInput().logRoots).toEqual(['/var/log', '/var/run', '/proc'])
   })
 
-  it('默认 reportDir 与 auditDir 都是绝对路径', () => {
+  it('默认 reportDir 落在 workspaceRoot 下，auditDir 在 workspace 外', () => {
     const config = resolvedInput()
-    expect(config.reportDir).toBe('/var/dsh-ops/workspace/reports')
-    expect(config.auditDir).toBe('/var/dsh-ops/workspace/audit')
+    expect(config.workspaceRoot).toBe('/var/dsh-ops/workspace')
+    // 报告在 workspace 内（agent 可写），审计在 workspace 外（agent 不可写）
+    expect(config.reportDir).toBe('/var/dsh-ops/workspace/global/reports')
+    expect(config.reportDir!.startsWith(`${config.workspaceRoot!}/`)).toBe(true)
+    expect(config.auditDir!.startsWith('/var/dsh-ops/')).toBe(true)
+    expect(config.tracesDir).toBe('/var/dsh-ops/traces')
   })
 
   it('所有上限都是正整数的默认值', () => {
@@ -129,9 +133,14 @@ describe('resolveConfig 填满默认值', () => {
   })
 
   it('保留显式覆盖的值', () => {
-    const resolved = resolveConfig(resolvedInput({ readMaxBytes: 1024, reportDir: '/tmp/reports' }))
+    const resolved = resolveConfig(resolvedInput({
+      readMaxBytes: 1024,
+      // reportDir 必须与 workspaceRoot 一致地改，否则会被新约束拒绝。
+      workspaceRoot: '/tmp/ws',
+      reportDir: '/tmp/ws/global/reports',
+    }))
     expect(resolved.readMaxBytes).toBe(1024)
-    expect(resolved.reportDir).toBe('/tmp/reports')
+    expect(resolved.reportDir).toBe('/tmp/ws/global/reports')
   })
 
   it('返回的对象是冻结的', () => {
@@ -204,9 +213,21 @@ describe('resolveConfig 拒绝相对路径', () => {
   })
 
   it('绝对路径的报告与审计目录被接受', () => {
-    const resolved = resolveConfig(resolvedInput({ reportDir: '/srv/reports', auditDir: '/srv/audit' }))
-    expect(resolved.reportDir).toBe('/srv/reports')
+    const resolved = resolveConfig(resolvedInput({
+      workspaceRoot: '/srv/ws',
+      reportDir: '/srv/ws/global/reports',
+      auditDir: '/srv/audit',
+    }))
+    expect(resolved.reportDir).toBe('/srv/ws/global/reports')
     expect(resolved.auditDir).toBe('/srv/audit')
+  })
+
+  it('reportDir 不在 workspaceRoot 下时拒绝', () => {
+    // 报告必须落在 guard 覆盖的 workspace 内，否则越界写入无从校验。
+    expect(() => resolveConfig(resolvedInput({
+      workspaceRoot: '/srv/ws',
+      reportDir: '/srv/reports',
+    }))).toThrow(/reportDir must be under workspaceRoot/)
   })
 })
 

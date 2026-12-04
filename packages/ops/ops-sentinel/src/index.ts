@@ -23,6 +23,8 @@ import {
 import { applyInspectNginxTool } from './tools/inspect-nginx.ts'
 import { applyInspectRedisTool } from './tools/inspect-redis.ts'
 import { applyReportTool } from './tools/report.ts'
+import { applyRecallTool } from './tools/recall.ts'
+import { applyLessonTool } from './tools/lesson.ts'
 import { applyOpsGuard } from './policy/guard.ts'
 import { applyAuditObserver } from './policy/audit.ts'
 import { PATROL_PERSONA } from './persona/patrol.ts'
@@ -82,8 +84,10 @@ export function apply(ctx: Context, config: ConfigShape): void {
   if (resolved.nginxEnabled) applyInspectNginxTool(ctx, resolved)
   if (resolved.redisEnabled) applyInspectRedisTool(ctx, resolved)
 
-  // 报告：唯一的写操作。
+  // 报告：唯一的写操作（历史）。经验库的读写各一个工具。
   applyReportTool(ctx, resolved)
+  applyRecallTool(ctx, resolved)
+  applyLessonTool(ctx, resolved)
 
   // 策略：路径白名单（单调否决）与审计（只追加）。
   applyOpsGuard(ctx, resolved)

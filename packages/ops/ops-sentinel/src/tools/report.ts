@@ -11,6 +11,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { ToolArgsError, defineTool } from '@deepseek-ai/dsh-tools'
 import type { Finding } from '../types.ts'
 import type { ResolvedConfig } from '../config.ts'
+import { KNOWN_SCOPES } from './scopes.ts'
 
 /** 严重程度的排序权重，数字越小越靠前。 */
 const SEVERITY_ORDER: Record<Finding['severity'], number> = { P0: 0, P1: 1, P2: 2, P3: 3 }
@@ -134,6 +135,10 @@ export function applyReportTool(ctx: Context, config: ResolvedConfig): void {
     name: 'ops_report',
     description: 'Write a Markdown patrol report under the configured reports directory and append it to that day index. Findings are sorted by severity.',
     parameters: {
+      scope: {
+        type: 'string',
+        description: `Which module this report belongs to. One of: ${KNOWN_SCOPES.join(', ')}. Omit for a global report covering several modules.`,
+      },
       title: { type: 'string', required: true, description: 'Report title, also used for the file slug.' },
       findings: {
         type: 'array',
@@ -157,6 +162,7 @@ export function applyReportTool(ctx: Context, config: ResolvedConfig): void {
         properties: {
           reportPath: { type: 'string', required: true },
           indexPath: { type: 'string', required: true },
+          scope: { type: 'string', required: true },
           findingsCount: { type: 'integer', required: true },
           bytes: { type: 'integer', required: true },
         },
@@ -185,7 +191,19 @@ export function applyReportTool(ctx: Context, config: ResolvedConfig): void {
       exec.signal.throwIfAborted()
       const now = new Date()
       const day = dateStamp(now)
-      const dayDir = join(config.reportDir, day)
+
+      // scope 决定落到哪棵子树：
+      //   省略 → {workspaceRoot}/global/reports
+      //   指定 → {workspaceRoot}/modules/<scope>/reports
+      // scope 只接受 `[a-z0-9-]`，杜绝路径穿越。
+      const scope = args.scope === undefined ? 'global' : args.scope.trim()
+      if (!(KNOWN_SCOPES as readonly string[]).includes(scope)) {
+        throw new ToolArgsError([`scope must be one of: ${KNOWN_SCOPES.join(', ')}, got ${JSON.stringify(args.scope)}`])
+      }
+      const baseDir = scope === 'global'
+        ? `${config.workspaceRoot}/global/reports`
+        : `${config.workspaceRoot}/modules/${scope}/reports`
+      const dayDir = join(baseDir, day)
       const fileName = `${timeStamp(now)}_${slugify(args.title)}.md`
       const reportPath = join(dayDir, fileName)
       const indexPath = join(dayDir, 'index.md')
@@ -198,6 +216,7 @@ export function applyReportTool(ctx: Context, config: ResolvedConfig): void {
       return {
         reportPath,
         indexPath,
+        scope,
         findingsCount: validated.length,
         bytes: Buffer.byteLength(markdown, 'utf8'),
       }

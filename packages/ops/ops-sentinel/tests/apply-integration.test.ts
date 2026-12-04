@@ -142,14 +142,16 @@ describe('apply() 注册的工具集', () => {
       'ops_inspect_process',
       'ops_inspect_service',
       'ops_read_log',
+      'ops_recall',
+      'ops_record_lesson',
       'ops_report',
     ])
   })
 
-  it('打开两个适配器后注册全部 8 个工具', () => {
+  it('打开两个适配器后注册全部 10 个工具', () => {
     const fake = makeFakeContext()
     apply(fake.ctx, { nginxEnabled: true, redisEnabled: true } as never)
-    expect(fake.tools).toHaveLength(8)
+    expect(fake.tools).toHaveLength(10)
     const names = fake.tools.map((t) => t.name)
     expect(names).toContain('ops_inspect_nginx')
     expect(names).toContain('ops_inspect_redis')
@@ -279,8 +281,8 @@ describe('apply 可以被调用多次（不同上下文互不影响）', () => {
     const second = makeFakeContext()
     apply(first.ctx, baseConfig() as never)
     apply(second.ctx, { nginxEnabled: true, redisEnabled: true } as never)
-    expect(first.tools).toHaveLength(6)
-    expect(second.tools).toHaveLength(8)
+    expect(first.tools).toHaveLength(8)
+    expect(second.tools).toHaveLength(10)
   })
 })
 

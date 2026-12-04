@@ -12,10 +12,21 @@ import z from '@deepseek-ai/schemastery'
 export interface Config {
   /** 日志读取的路径白名单根；guard 用 realpath 解析后比对。 */
   logRoots?: string[]
-  /** 报告与审计的输出根目录。 */
+  /** 报告与经验的输出根目录（全局报告与各模块报告都在它下面）。 */
   reportDir?: string
   /** 审计 JSONL 的输出目录；默认位于 reportDir 的兄弟目录 `../audit`。 */
   auditDir?: string
+  /**
+   * 工作区根，报告与经验的共同上级。
+   *
+   * 结构见 `docs/workspace-layout.md`：`{workspaceRoot}/global/...` 与
+   * `{workspaceRoot}/modules/<模块>/...`。`reportDir` 默认是 `{workspaceRoot}/global/reports`。
+   */
+  workspaceRoot?: string
+  /** 追踪 JSONL 的输出目录，默认 `{workspaceRoot}/../traces`。 */
+  tracesDir?: string
+  /** `ops_recall` 每次最多读几条近期经验。 */
+  recallMaxLessons?: number
   /** `raw` 模式单次返回的字节上限。 */
   readMaxBytes?: number
   /** `raw` 模式单次返回的行数上限。 */
@@ -63,8 +74,11 @@ export interface Config {
 /** schemastery 的配置 schema。 */
 export const Config: z<Config> = z.object({
   logRoots: z.array(z.string()).default(['/var/log', '/var/run', '/proc']),
-  reportDir: z.string().default('/var/dsh-ops/workspace/reports'),
-  auditDir: z.string().default('/var/dsh-ops/workspace/audit'),
+  reportDir: z.string().default('/var/dsh-ops/workspace/global/reports'),
+  auditDir: z.string().default('/var/dsh-ops/audit'),
+  workspaceRoot: z.string().default('/var/dsh-ops/workspace'),
+  tracesDir: z.string().default('/var/dsh-ops/traces'),
+  recallMaxLessons: z.number().default(5),
   readMaxBytes: z.number().default(256 * 1024),
   readMaxLines: z.number().default(2000),
   extractMaxInputBytes: z.number().default(2 * 1024 * 1024),
@@ -119,6 +133,7 @@ export function resolveConfig(config: Config): ResolvedConfig {
   assertPositiveInteger('extractTopErrors', resolved.extractTopErrors)
   assertPositiveInteger('shellTimeoutMs', resolved.shellTimeoutMs)
   assertPositiveInteger('orchestratorMaxChildren', resolved.orchestratorMaxChildren)
+  assertPositiveInteger('recallMaxLessons', resolved.recallMaxLessons)
   if (resolved.logRoots.length === 0) {
     throw new Error('ops-sentinel: logRoots must not be empty')
   }
@@ -132,6 +147,18 @@ export function resolveConfig(config: Config): ResolvedConfig {
   }
   if (!resolved.auditDir.startsWith('/')) {
     throw new Error(`ops-sentinel: auditDir must be an absolute path, got ${resolved.auditDir}`)
+  }
+  if (!resolved.workspaceRoot.startsWith('/')) {
+    throw new Error(`ops-sentinel: workspaceRoot must be an absolute path, got ${resolved.workspaceRoot}`)
+  }
+  if (!resolved.tracesDir.startsWith('/')) {
+    throw new Error(`ops-sentinel: tracesDir must be an absolute path, got ${resolved.tracesDir}`)
+  }
+  // reportDir 必须在 workspaceRoot 下，否则报告会落到 guard 不覆盖的地方。
+  if (!resolved.reportDir.startsWith(`${resolved.workspaceRoot}/`)) {
+    throw new Error(
+      `ops-sentinel: reportDir must be under workspaceRoot, got reportDir=${resolved.reportDir} workspaceRoot=${resolved.workspaceRoot}`,
+    )
   }
   if (resolved.redisHitRateWarning < 0 || resolved.redisHitRateWarning > 1) {
     throw new Error('ops-sentinel: redisHitRateWarning must be within 0..1')
