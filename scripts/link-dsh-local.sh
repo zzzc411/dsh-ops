@@ -44,7 +44,7 @@ mkdir -p node_modules/@deepseek-ai
 
 echo
 echo "== 建立链接 =="
-for pkg in dsh-tools dsh-shell dsh-fs dsh-llm dsh-util-values dsh-brand cordis schemastery; do
+for pkg in dsh-tools dsh-shell dsh-fs dsh-llm dsh-util-values dsh-brand dsh-schedule dsh-tool-schedule cordis schemastery; do
   src="$DSH_NM/$pkg"
   if [ -d "$src" ]; then
     ln -sfn "$src" "node_modules/@deepseek-ai/$pkg"

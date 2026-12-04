@@ -26,6 +26,7 @@ import { applyReportTool } from './tools/report.ts'
 import { applyRecallTool } from './tools/recall.ts'
 import { applyLessonTool } from './tools/lesson.ts'
 import { applyTracesTool } from './tools/traces.ts'
+import { applyScheduleTool } from './tools/schedule.ts'
 import { applyOpsGuard } from './policy/guard.ts'
 import { applyAuditObserver } from './policy/audit.ts'
 import { PATROL_PERSONA } from './persona/patrol.ts'
@@ -45,7 +46,7 @@ export type Config = ConfigShape
 export const name = 'ops-sentinel'
 
 /** 本插件依赖的服务：工具注册、system prompt 段落、shell 与文件系统 seam。 */
-export const inject = ['tools', 'systemPrompt', 'shell', 'fs']
+export const inject = ['tools', 'systemPrompt', 'shell', 'fs', 'schedule']
 
 /**
  * 挂载 ops-sentinel：注册 8 个只读工具、1 个路径 guard、1 个审计观察器与 persona。
@@ -91,6 +92,8 @@ export function apply(ctx: Context, config: ConfigShape): void {
   applyLessonTool(ctx, resolved)
   // 链路可观测：采集用户 AI 服务的日志，按 traceId 聚合指标。
   applyTracesTool(ctx, resolved)
+  // 定时巡检：走 DSH 的 schedule 服务，不自建 cron。
+  applyScheduleTool(ctx, resolved)
 
   // 策略：路径白名单（单调否决）与审计（只追加）。
   applyOpsGuard(ctx, resolved)

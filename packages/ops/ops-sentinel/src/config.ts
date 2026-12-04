@@ -34,6 +34,10 @@ export interface Config {
    * `ops_agent_traces` 的 collect 动作默认读第一条。
    */
   agentLogPaths?: string[]
+  /** 定时巡检的默认 cron（五段式）。 */
+  defaultPatrolCron?: string
+  /** 定时巡检使用的 IANA 时区。 */
+  patrolTimeZone?: string
   /** `raw` 模式单次返回的字节上限。 */
   readMaxBytes?: number
   /** `raw` 模式单次返回的行数上限。 */
@@ -87,6 +91,8 @@ export const Config: z<Config> = z.object({
   tracesDir: z.string().default('/var/dsh-ops/traces'),
   recallMaxLessons: z.number().default(5),
   agentLogPaths: z.array(z.string()).default([]),
+  defaultPatrolCron: z.string().default('0 2 * * *'),
+  patrolTimeZone: z.string().default('Asia/Shanghai'),
   readMaxBytes: z.number().default(256 * 1024),
   readMaxLines: z.number().default(2000),
   extractMaxInputBytes: z.number().default(2 * 1024 * 1024),
