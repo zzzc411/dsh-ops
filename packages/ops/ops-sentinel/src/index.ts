@@ -25,6 +25,7 @@ import { applyInspectRedisTool } from './tools/inspect-redis.ts'
 import { applyReportTool } from './tools/report.ts'
 import { applyRecallTool } from './tools/recall.ts'
 import { applyLessonTool } from './tools/lesson.ts'
+import { applyTracesTool } from './tools/traces.ts'
 import { applyOpsGuard } from './policy/guard.ts'
 import { applyAuditObserver } from './policy/audit.ts'
 import { PATROL_PERSONA } from './persona/patrol.ts'
@@ -88,6 +89,8 @@ export function apply(ctx: Context, config: ConfigShape): void {
   applyReportTool(ctx, resolved)
   applyRecallTool(ctx, resolved)
   applyLessonTool(ctx, resolved)
+  // 链路可观测：采集用户 AI 服务的日志，按 traceId 聚合指标。
+  applyTracesTool(ctx, resolved)
 
   // 策略：路径白名单（单调否决）与审计（只追加）。
   applyOpsGuard(ctx, resolved)

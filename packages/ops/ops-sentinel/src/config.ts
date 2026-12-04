@@ -27,6 +27,13 @@ export interface Config {
   tracesDir?: string
   /** `ops_recall` 每次最多读几条近期经验。 */
   recallMaxLessons?: number
+  /**
+   * 用户 AI 服务的日志路径。
+   *
+   * 这是**用户自己的服务**（如 buildcloud-module-ai）写出的日志，不是 DSH 的。
+   * `ops_agent_traces` 的 collect 动作默认读第一条。
+   */
+  agentLogPaths?: string[]
   /** `raw` 模式单次返回的字节上限。 */
   readMaxBytes?: number
   /** `raw` 模式单次返回的行数上限。 */
@@ -79,6 +86,7 @@ export const Config: z<Config> = z.object({
   workspaceRoot: z.string().default('/var/dsh-ops/workspace'),
   tracesDir: z.string().default('/var/dsh-ops/traces'),
   recallMaxLessons: z.number().default(5),
+  agentLogPaths: z.array(z.string()).default([]),
   readMaxBytes: z.number().default(256 * 1024),
   readMaxLines: z.number().default(2000),
   extractMaxInputBytes: z.number().default(2 * 1024 * 1024),

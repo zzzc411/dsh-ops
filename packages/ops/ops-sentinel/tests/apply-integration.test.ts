@@ -133,10 +133,11 @@ describe('插件导出满足 function plugin 契约', () => {
 })
 
 describe('apply() 注册的工具集', () => {
-  it('默认配置下注册 6 个系统层工具（两个适配器关闭）', () => {
+  it('默认配置下注册 7 个工具（两个适配器关闭）', () => {
     const fake = makeFakeContext()
     apply(fake.ctx, baseConfig() as never)
     expect(fake.tools.map((t) => t.name).sort()).toEqual([
+      'ops_agent_traces',
       'ops_inspect_cert',
       'ops_inspect_disk',
       'ops_inspect_process',
@@ -148,10 +149,10 @@ describe('apply() 注册的工具集', () => {
     ])
   })
 
-  it('打开两个适配器后注册全部 10 个工具', () => {
+  it('打开两个适配器后注册全部 11 个工具', () => {
     const fake = makeFakeContext()
     apply(fake.ctx, { nginxEnabled: true, redisEnabled: true } as never)
-    expect(fake.tools).toHaveLength(10)
+    expect(fake.tools).toHaveLength(11)
     const names = fake.tools.map((t) => t.name)
     expect(names).toContain('ops_inspect_nginx')
     expect(names).toContain('ops_inspect_redis')
@@ -281,8 +282,8 @@ describe('apply 可以被调用多次（不同上下文互不影响）', () => {
     const second = makeFakeContext()
     apply(first.ctx, baseConfig() as never)
     apply(second.ctx, { nginxEnabled: true, redisEnabled: true } as never)
-    expect(first.tools).toHaveLength(8)
-    expect(second.tools).toHaveLength(10)
+    expect(first.tools).toHaveLength(9)
+    expect(second.tools).toHaveLength(11)
   })
 })
 

@@ -84,8 +84,16 @@
 |---|---|---|---|
 | `nginx` | `modules/nginx/` | 配置、upstream、stub_status 连接数、error.log | `ops_inspect_nginx`、`ops_read_log` |
 | `redis` | `modules/redis/` | 内存、命中率、键空间、慢日志、持久化状态 | `ops_inspect_redis` |
-| `agent` | `modules/agent/` | 你的 AI 模块（`buildcloud-module-ai`）：traceId 链路、工具调用、耗时、迭代次数、预算 | `ops_read_log`、`ops_inspect_process`、日志解析 |
+| `agent` | `modules/agent/` | 你的 AI 模块（`buildcloud-module-ai`）：traceId 链路、工具调用、耗时、迭代次数、预算 | `ops_read_log`、`ops_inspect_process`、`ops_agent_traces` |
 | `system` | `modules/system/` | 磁盘、inode、进程、OOM、systemd 服务、证书 | `ops_inspect_disk`、`ops_inspect_process`、`ops_inspect_service`、`ops_inspect_cert` |
+
+两个跨模块的工具：
+
+| 工具 | 作用 |
+|---|---|
+| `ops_recall` | 读某模块的基线、已知问题与近期经验，作为巡检上下文 |
+| `ops_record_lesson` | 追加一条经验到 `modules/<模块>/lessons/` 并更新卡片；只追加不覆盖 |
+| `ops_report` | 写报告，`scope` 决定落到 `global/reports` 还是 `modules/<模块>/reports` |
 
 **关于 `agent` 模块与 DSH 的关系**：它监控的是**你自己的 AI 服务**，不是 DSH 本身。数据来自你的服务写出的日志，本插件只做被动解析，不侵入你的业务代码。
 

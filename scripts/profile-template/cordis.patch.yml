@@ -36,6 +36,11 @@
         redisPort: 6379
         redisAuthEnv: 'REDISCLI_AUTH'
         certDomains: ['example.com']
+        # 用户 AI 服务写出的日志。这是**你自己的服务**，不是 DSH 自身。
+        # ops_agent_traces 从这里按 traceId 聚合链路。夹具见 scripts/seed-agent-log.sh。
+        agentLogPaths:
+          - /var/log/ops-fixtures/ai-service.log
+        tracesDir: '/var/dsh-ops/traces'
 
     # 子代理专用 preset。
     #
