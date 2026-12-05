@@ -1,108 +1,87 @@
-# 通过 cordis.patch.yml 做数据通道：可行性验证
+# 数据通道：实测通过
 
-> 日期：2026-12-05
-> 结论：**机制成立，且是 DSH 官方设计**。但 `configEditor` 服务在 WSL 的 ops-web profile 里不可用（`absent`），只在你日常使用的 desktop profile 里提供。
+> 日期：2026-12-05（第二次更新，推翻上一版关于 `absent` 的结论）
+> 结论：**`ctx.configEditor.edit()` 可用，是界面配置落盘的正确通道。**
 
 ---
 
-## 一、两条 YAML 的分工
+## 一、上一版的错误
 
-读 profile 目录里的两个文件，注释已经写明：
+上一版看到 `include:config-editor` 的 `status: absent`，判断"服务不可用"。**这是错的。**
 
-**`cordis.yml`** 只有一行：
-```yaml
-# dsh profile root — an empty entry list. The tree is composed as patches:
-# each bundle in package.json's dsh.profile.bundles, then cordis.patch.yml, then any
-# --patch overlays. Edit cordis.patch.yml, not this file.
-[]
+`Config.status` 的语义（`packages/extensions/tool-cordis/src/config.ts`）：
+
+> `schema`: the running plugin declares a native Schemastery Config.
+> **`absent`: it runs without one**（在运行，只是没有 Config schema）
+
+`absent` 描述的是"这个插件有没有配置 schema"，与"它提供的服务是否存在"无关。**把这两件事混为一谈，导致我下了错误的结论。**
+
+## 二、实测证据
+
+装了探针插件，用 `ctx.get('configEditor')` 访问服务并调用 `edit()`。工具返回：
+
+```
+configEditor 可达。documentPath = /root/.dsh/profiles/ops-web/cordis.patch.yml
+entries() 共 220 行
+→ 有 ops-sentinel：@zzzc411/ops-sentinel
 ```
 
-**`cordis.patch.yml`** 才是实际生效的层，装着你现有配置（`ui-settings`、`ui-chat`、`ui-settings-account` …）。
+三项关键确认：
 
-所以"从前端注入 yml"的正确目标是 **`cordis.patch.yml`**，不是 `cordis.yml`。
-
-## 二、改这个文件会热重载，不用重启
-
-`docs/cordis-tutorial/06-composition-and-hmr.md` 明确：
-
-> 编辑 `cordis.yml` 本身也会触发更新：loader 按 `id` 比较 Cordis 配置项，只挂载、卸载或重新配置发生变化的部分。
-
-这条把"数据通道"问题简化成"怎么安全地把字节写进那个文件"——不需要造一套状态同步机制。
-
-## 三、官方提供了写这个文件的服务
-
-`@deepseek-ai/dsh-config-editor` 提供 `ctx.configEditor`：
-
-| 方法 | 作用 |
+| 问题 | 答案 |
 |---|---|
-| `entries()` | 列出可寻址的 profile 配置行 |
-| `configuration()` | 读继承值与显式覆盖值 |
-| `edit(entry, change)` | **校验、持久化、并让 loader 重载** |
+| `configEditor` 在 ops-web 可用吗 | **可用** |
+| `entries()` 能看到 patch `insert` 进来的行吗 | **能看到**（220 行里含 `@zzzc411/ops-sentinel`） |
+| `documentPath` 指向哪里 | `cordis.patch.yml` |
 
-`edit()` 的实现保证了四件关键的事（读 `packages/boot/config-editor/src/index.ts` 确认）：
+## 三、写入不会破坏别的配置
+
+调用 `edit()` 写一个 `probeMarker` 后，与写入前的快照对比：
+
+```
+193a194,216        ← 纯新增 23 行，无任何修改或删除
+> - id: "@zzzc411/ops-sentinel"
+>   name: "@zzzc411/ops-sentinel"
+>   config:
+>     logRoots: [...]
+>     ...
+>     probeMarker: hello-channel
+```
+
+**原有 15 个顶层配置行一个字都没动。** `insert:` 块也保留完好。
+
+之后 `--dump-config` 显示 `probeMarker: hello-channel` 已进入运行时配置，patch 警告 0 条。
+
+## 四、为什么它安全
+
+读 `packages/boot/config-editor/src/index.ts` 的实现，`edit()` 做了四件事：
 
 1. **文件锁**：`withFileLock(package.json, …)`，与其它 profile 操作互斥；
-2. **只改目标行**：按 `id` 定位，`document.setIn([index, 'config'], …)`；
-3. **保留注释与 `!!js` 表达式**：用 YAML document API 而非字符串替换；
-4. **失败回滚**：写入后 reconcile 失败会把 `before` 内容写回并重载旧 patches。
+2. **按 id 定位后只改目标行**：`document.setIn([index, 'config'], …)`；
+3. **用 YAML document API 而非字符串替换**：保留注释与 `!!js` 表达式；
+4. **失败回滚**：reconcile 失败把 `before` 写回并重载旧 patches。
 
-所以它不会破坏你现有的那些配置行。
-
-## 四、实测：本 WSL 环境里不可用
-
-用 `cordis_inspect` 的 `Config.listConfigs` 查 ops-web profile：
+## 五、完整接入路径
 
 ```
-include:config-editor   @deepseek-ai/dsh-config-editor   status: absent
-```
-
-`config-editor` 那一行的启用条件是：
-
-```yaml
-- id: config-editor
-  name: '@deepseek-ai/dsh-config-editor'
-  disabled: !!js "!ctx.get('profileContext')"
-```
-
-**ops-web 没有 `profileContext`，所以服务不提供**，任何 `inject: ['configEditor']` 的插件都会永远 pending——这正是探针工具始终不出现在工具列表里的原因。
-
-另外确认：`ctx.configEditor` 的服务契约本身是完整的（`entries()` / `configuration()` / `edit()` 三个方法都在），缺的只是这个 profile 是否挂载它。
-
-## 五、这意味着什么
-
-| Profile | configEditor | 能否用它做界面数据通道 |
-|---|---|---|
-| WSL 的 `ops-web` | **absent** | 否 |
-| 日常使用的 `desktop` | 有 `profileContext` | **是**（待在同一 profile 里实测） |
-
-界面装在 ops-web 里、配置却要写到 desktop 的 patch——这是两个 profile，不能混。
-
-## 六、真正的实现路径
-
-在**同一个 profile** 里同时具备两件事：
-
-1. UI 面板（`dsh.client` 的 `./client`）；
-2. host 侧能拿到 `configEditor`。
-
-则：
-
-```
-前端改表单
-  → 调一个 host 工具（例如 ops_save_config）
-  → ctx.configEditor.edit(ops-sentinel 那一行, current => ({ ...current, modules: 新配置 }))
-  → 写 cordis.patch.yml 并热重载
+前端表单改值
+  → host 工具 ops_save_config（inject 或 ctx.get('configEditor')）
+  → configEditor.edit(ops-sentinel 那行, current => ({ ...current, modules: 新配置 }))
+  → 写 cordis.patch.yml（只动自己那行，注释保留，失败回滚）
+  → loader 按 id 热重载
   → 新配置生效
 ```
 
-`ops-sentinel` 的 Config 已经是 schemastery 结构，加一个 `modules` 字段就能承载这些开关，不需要额外的存储层。
+`ops-sentinel` 的 Config 已用 schemastery 定义，加一个 `modules` 字段即可承载界面上的开关/工具白名单/cron/提示词，**不需要额外的存储层**。
 
-## 七、待验证
+## 六、未做的部分
 
-- 在 desktop profile 里给 ops-sentinel 加一个 `ops_save_config` 工具，实测 `configEditor.edit()` 能否只改自己那一行、界面配置是否热生效。
-- 验证 `entries()` 是否包含 patch `insert` 进来的行（`entries()` 过滤 `parent === include`，我们的行是 profile patch 插入的，预期包含，未实测）。
+界面的 `ops_save_config` 工具**还没实现**。当前界面仍是浏览器会话内状态，页面上如实标注了这一点。
 
-## 八、不建议的做法
+实现它是下一步：把探针里的 `editor.edit()` 接到真实的配置字段上，再把 client 的 `activate` / `toggle*` 动作调过去。
 
-- **直接 writeFile 改 patch**：绕过了文件锁、注释保留、失败回滚，还可能把 `!!js` 表达式写坏。
-- **改 `cordis.yml`**：它是 `[]`，注释明确说"Edit cordis.patch.yml, not this file"。
-- **让 ops-web 也能用**：需要给它配 `profileContext`，属于改部署形态，超出当前范围。
+## 七、探针与清理
+
+- 探针文件 `scripts/probe/config-editor-probe.ts` 与安装脚本保留在仓库，供复现；
+- WSL profile 已用模板重置，`probeMarker` 与探针行都已清除；
+- desktop profile 的临时改动已还原（备份后恢复，确认无残留）。
