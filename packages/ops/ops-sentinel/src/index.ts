@@ -27,6 +27,7 @@ import { applyRecallTool } from './tools/recall.ts'
 import { applyLessonTool } from './tools/lesson.ts'
 import { applyTracesTool } from './tools/traces.ts'
 import { applyScheduleTool } from './tools/schedule.ts'
+import { applySaveConfigTool } from './tools/save-config.ts'
 import { applyOpsGuard } from './policy/guard.ts'
 import { applyAuditObserver } from './policy/audit.ts'
 import { PATROL_PERSONA } from './persona/patrol.ts'
@@ -94,6 +95,8 @@ export function apply(ctx: Context, config: ConfigShape): void {
   applyTracesTool(ctx, resolved)
   // 定时巡检：走 DSH 的 schedule 服务，不自建 cron。
   applyScheduleTool(ctx, resolved)
+  // 界面配置落盘：走 configEditor，写本插件的 patch 行。
+  applySaveConfigTool(ctx, resolved)
 
   // 策略：路径白名单（单调否决）与审计（只追加）。
   applyOpsGuard(ctx, resolved)

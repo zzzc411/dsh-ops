@@ -80,6 +80,29 @@ export interface Config {
   orchestratorEnabled?: boolean
   /** 编排时建议派出的最大并行子代理数；超过宿主 `maxActiveSubagents` 时以宿主为准。 */
   orchestratorMaxChildren?: number
+  /**
+   * 界面可编辑的模块配置。
+   *
+   * `ops_save_config` 通过 `configEditor` 把它写进 profile 的 cordis.patch.yml；
+   * 写入后 loader 按 id 热重载，无需重启。字段语义见 docs/workspace-layout.md。
+   */
+  modules?: ModuleSetting[]
+}
+
+/** 界面上的一个模块配置。 */
+export interface ModuleSetting {
+  /** 模块名，须在 KNOWN_SCOPES 内。 */
+  id: string
+  /** 是否启用该模块的巡检。 */
+  enabled: boolean
+  /** 该模块允许的工具名。 */
+  tools: string[]
+  /** 是否允许模型调用 bash。 */
+  allowShell: boolean
+  /** 定时巡检配置。 */
+  schedule: { enabled: boolean; cron: string }
+  /** 附加的巡检提示词。 */
+  prompt: string
 }
 
 /** schemastery 的配置 schema。 */
@@ -111,10 +134,26 @@ export const Config: z<Config> = z.object({
   shellTimeoutMs: z.number().default(15_000),
   orchestratorEnabled: z.boolean().default(false),
   orchestratorMaxChildren: z.number().default(3),
+  modules: z.array(z.object({
+    id: z.string(),
+    enabled: z.boolean().default(true),
+    tools: z.array(z.string()).default([]),
+    allowShell: z.boolean().default(false),
+    schedule: z.object({
+      enabled: z.boolean().default(false),
+      cron: z.string().default('0 2 * * *'),
+    }).default({ enabled: false, cron: '0 2 * * *' }),
+    prompt: z.string().default(''),
+  })).default([]),
 })
 
-/** 填完默认值并校验过跨字段约束的配置。 */
-export type ResolvedConfig = Required<Config>
+/**
+ * 填完默认值并校验过跨字段约束的配置。
+ *
+ * `modules` 故意保持可选：界面未写过配置时字段不存在，读取方据此区分
+ * "没配置过"与"配置成空数组"。
+ */
+export type ResolvedConfig = Omit<Required<Config>, 'modules'> & { modules?: ModuleSetting[] }
 
 /** 断言一个值是非负整数。 */
 function assertPositiveInteger(name: string, value: number): void {

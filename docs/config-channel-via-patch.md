@@ -74,14 +74,56 @@ entries() 共 220 行
 
 `ops-sentinel` 的 Config 已用 schemastery 定义，加一个 `modules` 字段即可承载界面上的开关/工具白名单/cron/提示词，**不需要额外的存储层**。
 
-## 六、未做的部分
+## 六、已实现：`ops_save_config`
 
-界面的 `ops_save_config` 工具**还没实现**。当前界面仍是浏览器会话内状态，页面上如实标注了这一点。
+工具已落地，签名：
 
-实现它是下一步：把探针里的 `editor.edit()` 接到真实的配置字段上，再把 client 的 `activate` / `toggle*` 动作调过去。
+```
+ops_save_config({ modules: [{ id, enabled, tools, allowShell, schedule: { enabled, cron }, prompt }] })
+```
 
-## 七、探针与清理
+它做四件事：
 
-- 探针文件 `scripts/probe/config-editor-probe.ts` 与安装脚本保留在仓库，供复现；
-- WSL profile 已用模板重置，`probeMarker` 与探针行都已清除；
-- desktop profile 的临时改动已还原（备份后恢复，确认无残留）。
+1. **校验**：模块名必须在 `KNOWN_SCOPES` 内、不许重复、cron 必须是合法五段式；
+2. **只改自己的行**：在 `entries()` 里按 `options.name === '@zzzc411/ops-sentinel'` 找到自己；
+3. **只改 `modules` 字段**：`editor.edit(entry, current => ({ ...current, modules }))`，其余配置原样保留；
+4. **返回落点**：`documentPath` 与每个模块的最终状态。
+
+`configEditor` 不可用时（例如某个 profile 没提供它），工具报错并提示改用 `config/modules.yml`，而不是假装成功。
+
+### 实测
+
+传入一个 nginx 模块（cron `30 3 * * *`）后：
+
+- `cordis.patch.yml` 出现 `cron: 30 3 * * *`；
+- `--dump-config` 显示该值已进入运行时配置；
+- 原有的 `ui-settings-general`、`agent-default-model`、`tool-bash` 等行全部保留；
+- 无 `patch: entry not found` 警告。
+
+### 一个需要知道的副作用
+
+`edit()` 会把 YAML 重新序列化，因此：
+
+- 行内数组 `['a', 'b']` 会写成块形式；
+- 很长的单行字符串会被**折行**（YAML 折行语义等于一个空格，值不变）；
+- 偶尔会连带写入其它运行时已覆盖的行（实测出现过 `ui-settings-general` 的 `welcomeNoticeVersion` 被落盘）。
+
+这些都不改变语义，但**会让 profile 的 diff 变脏**。如果 operator 在意这点，应在保存后检查 diff，而不是假定"只多了我这一行"。
+
+## 七、尚未接线：界面调用它
+
+界面现在仍在浏览器内存里保存状态，`activate` 按钮是占位。接线方式是：把 `config-store.ts` 的 actions 从本地 state 改成调 `ops_save_config`。
+
+界面文案也需同步更新——现在写的是"通道正在接入"，接线后要改成真实状态。
+
+## 八、探针与清理
+
+- 探针脚本留在 `scripts/probe/`，供复现验证；
+- WSL profile 已用模板重置；
+- desktop profile 的临时改动已从备份还原，确认无残留。
+
+## 九、不建议的做法
+
+- **直接 writeFile 改 patch**：绕过文件锁、注释保留与失败回滚。
+- **改 `cordis.yml`**：它是 `[]`，注释明确说"Edit cordis.patch.yml, not this file"。
+- **假定 `edit()` 只动一行**：它重新序列化整个文档，diff 会有格式噪音。
