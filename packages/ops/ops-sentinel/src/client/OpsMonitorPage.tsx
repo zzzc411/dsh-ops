@@ -12,6 +12,8 @@ export interface OpsMonitorProps {
   store: ConfigStore
   allTools: string[]
   note: string
+  /** 插件页配置入口传入的视图；侧边栏整页不带这个字段。 */
+  view?: 'summary' | 'page'
 }
 
 /** 卡片列表页。 */
@@ -137,7 +139,14 @@ function Detail({
   )
 }
 
-/** 页面入口。 */
+/**
+ * 页面入口。
+ *
+ * 同一个组件同时服务两个 slot：
+ *   - `main`（侧边栏整页）：不带 `view`，渲染完整卡片/详情界面；
+ *   - `plugins.row.config`（插件页的配置入口）：带 `view`，`summary` 只渲染一句话，
+ *     `page` 渲染表单。
+ */
 export function OpsMonitorPage(props: OpsMonitorProps) {
   const [selected, setSelected] = useState<string | null>(null)
   const config = useSyncExternalStore(
@@ -145,6 +154,11 @@ export function OpsMonitorPage(props: OpsMonitorProps) {
     props.store.hooks.config.getSnapshot,
   )
   const mod = selected ? config.modules.find(m => m.id === selected) : undefined
+
+  // 插件页的 summary：一行说明，供列表摘要使用。
+  if (props.view === 'summary') {
+    return <span>四个模块的巡检开关、工具白名单与定时频率</span>
+  }
 
   return (
     <div style={{ padding: 24, maxWidth: 900 }}>

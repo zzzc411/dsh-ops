@@ -70,7 +70,7 @@ const ALL_TOOLS = [
 ]
 
 /**
- * 注册侧边栏入口与主页面。
+ * 注册侧边栏入口、主页面与插件页的配置入口。
  * @param ctx - 浏览器侧根上下文。
  */
 export function apply(ctx: ClientContext): void {
@@ -78,7 +78,7 @@ export function apply(ctx: ClientContext): void {
   const injected = {
     store,
     allTools: ALL_TOOLS,
-    note: '当前配置保存在浏览器会话内；写入 config/modules.yml 的通道正在接入。',
+    note: '配置保存在浏览器会话内；落盘请让 agent 调用 ops_save_config。',
   }
 
   ctx.effect(() => ctx.slots.register({
