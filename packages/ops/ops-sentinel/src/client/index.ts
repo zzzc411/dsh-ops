@@ -58,13 +58,6 @@ const INITIAL: OpsConfig = {
   ],
 }
 
-/** 全部可选工具。 */
-const ALL_TOOLS = [
-  'ops_inspect_nginx', 'ops_inspect_redis', 'ops_inspect_disk', 'ops_inspect_process',
-  'ops_inspect_service', 'ops_inspect_cert', 'ops_read_log', 'ops_report',
-  'ops_recall', 'ops_record_lesson', 'ops_agent_traces', 'ops_schedule', 'bash',
-]
-
 /**
  * 注册侧边栏入口、主页面与插件页的配置入口。
  * @param ctx - 浏览器侧根上下文。
@@ -73,7 +66,6 @@ export function apply(ctx: ClientContext): void {
   const store = createConfigStore(INITIAL)
   const injected = {
     store,
-    allTools: ALL_TOOLS,
     note: '配置保存在浏览器会话内；落盘请让 agent 调用 ops_save_config。',
   }
 
