@@ -114,20 +114,6 @@ function Detail({
         />
       </label>
 
-      <label style={{ display: 'block', marginBottom: 16 }}>
-        <span style={{ fontSize: 12, opacity: 0.7 }}>提示词</span>
-        <textarea
-          value={mod.prompt}
-          onChange={e => actions.setPrompt(mod.id, e.target.value)}
-          rows={4}
-          style={{
-            display: 'block', width: '100%', marginTop: 4, padding: 8,
-            background: 'var(--dsw-input, transparent)', color: 'inherit',
-            border: '1px solid var(--dsw-border, #444)', borderRadius: 6, resize: 'vertical',
-          }}
-        />
-      </label>
-
       <button
         type="button"
         onClick={() => actions.activate(mod.id)}

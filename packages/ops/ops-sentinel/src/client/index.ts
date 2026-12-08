@@ -26,7 +26,6 @@ const INITIAL: OpsConfig = {
       tools: ['ops_inspect_nginx', 'ops_read_log'],
       allowShell: false,
       schedule: { enabled: true, cron: '0 2 * * *' },
-      prompt: '重点关注 upstream 超时、5xx 比例、连接数是否接近上限。',
       lastPatrol: '2026-12-04 21:30',
     },
     {
@@ -36,7 +35,6 @@ const INITIAL: OpsConfig = {
       tools: ['ops_inspect_redis'],
       allowShell: false,
       schedule: { enabled: true, cron: '0 2 * * *' },
-      prompt: '重点看内存上限、命中率、碎片率、持久化状态、慢日志。',
       lastPatrol: '2026-12-04 21:10',
     },
     {
@@ -46,7 +44,6 @@ const INITIAL: OpsConfig = {
       tools: ['ops_read_log', 'ops_inspect_process', 'ops_agent_traces'],
       allowShell: false,
       schedule: { enabled: true, cron: '0 2 * * *' },
-      prompt: '按 traceId 看迭代次数、工具成败、耗时、token、预算熔断。',
       lastPatrol: '—',
     },
     {
@@ -56,7 +53,6 @@ const INITIAL: OpsConfig = {
       tools: ['ops_inspect_disk', 'ops_inspect_process', 'ops_inspect_service', 'ops_inspect_cert'],
       allowShell: false,
       schedule: { enabled: true, cron: '0 2 * * *' },
-      prompt: '磁盘与 inode、OOM、systemd 单元、证书到期。',
       lastPatrol: '2026-12-04 21:39',
     },
   ],

@@ -20,7 +20,6 @@ export interface ModuleConfig {
   tools: string[]
   allowShell: boolean
   schedule: ScheduleConfig
-  prompt: string
   lastPatrol: string
 }
 
@@ -38,7 +37,6 @@ export interface ConfigStore {
     toggleShell(id: string): void
     toggleSchedule(id: string): void
     setCron(id: string, cron: string): void
-    setPrompt(id: string, prompt: string): void
     activate(id: string): void
   }
 }
@@ -77,7 +75,6 @@ export function createConfigStore(initial: OpsConfig): ConfigStore {
         schedule: { ...m.schedule, enabled: !m.schedule.enabled },
       })),
       setCron: (id, cron) => update(id, m => ({ ...m, schedule: { ...m.schedule, cron } })),
-      setPrompt: (id, prompt) => update(id, m => ({ ...m, prompt })),
       // 激活：当前只更新内存状态，host 通道接入后这里会调用 ops_schedule + tools.restrict。
       activate: (id) => update(id, m => ({ ...m })),
     },
