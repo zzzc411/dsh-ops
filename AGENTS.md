@@ -44,12 +44,24 @@ dsh-ops 是一个挂载在 DeepSeek Harness 上的运维巡检 Agent 插件。**
 
 以下约束的完整论证在 [docs/scope-and-boundaries.md](docs/scope-and-boundaries.md)，这里只列规则：
 
-1. **v1 的 ops 工具全部只读；`bash` 保持启用。** 报告产出是 ops 工具唯一的写操作，且只能写 `reportDir`。`bash` 启用是因为插件的 `ctx.shell` 由它所属的插件链提供，关掉会让插件静默停在 pending——代价是模型仍可执行命令，约束落在 sandbox 与部署账号上。**`@deepseek-ai/dsh-web-app` 默认把它禁用，profile patch 末尾必须显式写 `- id: tool-bash` + `disabled: false`；放在文件中间会破坏 `insert:` 块的 YAML 结构。** 理由见 [.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md](.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md)。
+1. **v1 的 ops 工具全部只读；`bash` 保持启用。** 报告产出是唯一的写操作，只能写 `reportDir`。`bash` 必须留着，否则插件静默停在 pending——代价落在 sandbox 与部署账号上。**`dsh-web-app` 默认禁用它，profile patch 末尾要显式写 `- id: tool-bash` + `disabled: false`；放文件中间会破坏 `insert:` 块的 YAML。** 见 [controlled-shell 决策](.agents/notes/implemented/architecture/2026-12-03-controlled-shell-v1.md)。
 2. **v1 支持 nginx 与 Redis 两个中间件适配器。** 数据库（MySQL/PG）与 MQ（Kafka/RabbitMQ）明确不做，理由与 v2 路线见 [docs/scope-and-boundaries.md#deferred](docs/scope-and-boundaries.md#deferred-middleware)。
 3. **可观测性是自建的，不是接 Prometheus。** 链路数据来自两处：本插件自己的 `tools/result` 审计事件，以及**用户 AI 服务写出的日志**（按 traceId 聚合）。不接 Prometheus、不做 Grafana 式大屏、不做实时流式看板。JSONL 落盘 + 按需查询。
 4. **日志是不可信输入。** 防御放在动作层，不放在 prompt 层。日志原文不作为信任依据。
 5. **不改 DSH 核心。** 只用文档化的扩展点：`ctx.tools.register`、`ctx.tools.guard`、`tools/*` 事件、`ctx.systemPrompt.section`、`ctx.shell`、`ctx.fs`。
 6. **capability 是显式注册的。** 新增一个工具等于新增一个长期维护的安全面，必须有 Agent Note + 注入测试覆盖。
+
+## 部署环境（云端实测）
+
+目标服务器同时跑 buildcloud（4 基座 + 4 自研服务）与 8 个中间件容器。**内存是硬约束**，部署前先看 [deploy/SERVER-DEPLOY.md](deploy/SERVER-DEPLOY.md) 的容量实测与三条约束。
+
+三条规则：
+
+1. **DSH 常驻 537 MB RSS，先腾内存再装。** 腾内存先动配置错误，别先停业务服务。
+2. **中间件由 Docker Compose 管**（`buildcloud/docker/middleware.yaml`），不是 systemd；`ops_inspect_service` 查不到它们。
+3. **Redis 在容器里**（`127.0.0.1:16379`），不是默认 6379。
+
+采集：`scripts/collect-cloud-facts.sh` + `scripts/make-cloud-profile.mjs`；JVM 超限检查：`scripts/cloud-jvm-audit.sh`。
 
 ## 仓库布局
 
@@ -103,25 +115,6 @@ scripts/                     # 校验脚本（文档链接、边界声明等）
 
 ## 常用命令
 
-```sh
-pnpm install           # 安装依赖
-pnpm run typecheck     # 类型检查
-pnpm run test          # 单元测试 + 注入测试
-pnpm run lint          # 代码规范
-pnpm run check:docs    # 文档链接与边界声明校验
-pnpm run check:secrets # 密钥扫描（提交前必跑，失败即禁止提交）
-pnpm run check         # 以上全部
-```
+脚本清单以 `package.json` 为准。提交前跑 `pnpm run check`（含密钥扫描、文档校验、类型与测试），通过后再 commit。
 
-提交前的最小流程：
-
-```sh
-pnpm run check && git commit    # check 里含密钥扫描
-```
-
-本地开发调试（需在已安装 dsh 的环境里）：
-
-```sh
-dsh --profile ops-web          # 启动带插件的 web 界面
-dsh --profile headless "巡检"   # 一次性巡检（v1.5 之后）
-```
+本地调试：`dsh --profile ops-web` 起带插件的 web 界面。

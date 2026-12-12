@@ -135,24 +135,64 @@ sudo systemctl enable --now dsh-ops-web
 
 测量脚本：`scripts/measure-footprint.sh`。
 
-### 与目标服务器的对照
+### 目标服务器实测（2026-12-12）
 
-目标机器是 4 核 8 GB（来源见 [cloud-deployment-notes.md](../docs/cloud-deployment-notes.md)）。
-
-| 场景 | 判断 |
+| 项 | 值 |
 |---|---|
-| 机器**只跑** DSH | 8 GB 很宽裕，占用不到 7% |
-| 机器已跑 5 个 Spring 服务 + 8 个中间件（此前实测 77%） | 剩约 1.8 GB，再塞 537 MB 会紧张；遇到 Maven 构建或 JVM 峰值可能 OOM |
-| 机器跑全部 8 个服务 | 不建议再装，应先减负载 |
+| 系统 / CPU | Ubuntu 22.04.5 LTS / 4 核 |
+| 内存 | 7745 MB 总量，可用约 1500 MB |
+| Swap | 4095 MB，常态已用约 3000 MB |
+| 磁盘 | 118 GB，可用 92 GB |
+| Node / Java / nginx | v24.14.0 / 17.0.21 / 1.18.0 |
+| 容器 / Java 进程 | 8 个容器 / 12 个 Java 进程 |
+| buildcloud 目录 | 约 3.8 GB |
 
-**部署前必须先量一次当前负载**：
+采集方式：`scripts/collect-cloud-facts.sh`（云端执行，只输出规格，不含主机与凭据）→ `scripts/make-cloud-profile.mjs`。
 
-```sh
-free -h
-ps aux --sort=-%mem | head -8
+### 判断结论
+
+**可用内存必须 ≥ 1500 MB 才装。** 低于这个值时，DSH 的 537 MB 会把 swap 压力推高——服务器常态已经用掉 3000 MB swap，`vmstat` 的 si/so 长期非零，说明一直在换页。
+
+上线前的实测是 1102 MB 可用，不够。**腾内存的顺序是先修配置错误，再考虑停服务**：
+
+| 手段 | 回收 | 代价 |
+|---|---|---|
+| 修 `bc-seata` 堆参数 | 约 400 MB | 无（本来就是错配，见下） |
+| 停 `report` 服务 | 约 330 MB | 失去报表能力 |
+| 扩内存到 16 GB | 约 8 GB | 花钱 |
+
+### 已修复的容量缺陷：bc-seata
+
+`bc-seata` 原本把堆设成 `-Xmx2048m`、`MaxDirectMemorySize=1024m`，而容器 `mem_limit` 只有 768m——分别是限额的 **2.7 倍**与 **1.3 倍**。JVM 按 2 GiB 规划堆，cgroup 只给 768m，只能靠换页撑着。
+
+修法是显式设镜像真正读取的变量：
+
+```yaml
+JVM_XMX: "512m"
+JVM_XMS: "256m"
+JVM_MaxDirectMemorySize: "256m"
 ```
 
-判断依据：`available` 大于 1.5 GB 才够跑 DSH 加一次巡检（巡检时三路子代理并发，峰值比闲时高）。
+**变量名是这类修复最容易踩的坑**：
+
+- `JAVA_OPT` 无效——它被拼在 `-Xmx2048m` 之前，会被后面的默认值覆盖；
+- `JAVA_OPT_EXT` 是 RocketMQ 镜像的变量名，Seata 不读它。
+
+判断依据是 `/seata-setup.sh:139` 的 `-Xmx${JVM_XMX:="2048m"}`。
+
+| 指标 | 修复前 | 修复后 |
+|---|---|---|
+| Seata 实际占用 | 681 MB | 258 MB |
+| 宿主机可用内存 | 1102 MB | 1506 MB |
+
+验证方式：`docker exec bc-seata sh -c 'tr "\0" "\n" < /proc/1/cmdline | grep -E "^-Xmx"'`，**不要只看环境变量传进去了没有**。
+
+复查命令：`scripts/cloud-jvm-audit.sh`（读容器内 PID 1 的真实命令行，不读外层包装脚本——后者只是镜像默认值，会误报）。
+
+### 巡检这些服务时的两个适配点
+
+1. **中间件不是 systemd 单元**，`ops_inspect_service` 查不到。要判断容器存活，用 `docker ps` 的等价方式。
+2. **Redis 在容器里**：`bc-redis`（`redis:7.4-alpine`）映射 `127.0.0.1:16379`，另有宿主机 `redis-server` 在 6379。`redisPort` 要按实际指向配，默认的 6379 在容器场景下可能是另一个实例。
 
 ### 峰值从哪来
 
