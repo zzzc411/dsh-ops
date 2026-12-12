@@ -110,6 +110,21 @@ describe('Config schema 的默认值', () => {
     expect(config.redisHitRateWarning).toBe(0.7)
   })
 
+  it('磁盘扫描默认不包含 /home', () => {
+    // 实测：云端 du -ahx /home 耗时 8127 ms（buildcloud 源码 5.3 GB），
+    // 其余四项合计不到 600 ms。默认扫 /home 会让整个工具慢一个数量级。
+    const config = resolvedInput()
+    expect(config.diskScanTargets).toEqual(['/var/log', '/var/lib', '/var/cache', '/tmp'])
+    expect(config.diskScanTargets).not.toContain('/home')
+  })
+
+  it('扫描目标可以显式加回 /home', () => {
+    const config = resolveConfig(resolvedInput({
+      diskScanTargets: ['/var/log', '/home'],
+    }))
+    expect(config.diskScanTargets).toEqual(['/var/log', '/home'])
+  })
+
   it('环境变量名配置的是变量名而不是密码本身', () => {
     // 密码绝不能出现在配置里（会进命令行 / 进日志），只能配变量名。
     expect(resolvedInput().redisAuthEnv).toBe('REDISCLI_AUTH')

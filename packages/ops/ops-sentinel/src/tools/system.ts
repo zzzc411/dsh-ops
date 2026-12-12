@@ -19,9 +19,6 @@ import {
   parseSystemctlShow,
 } from './parse-system.ts'
 
-/** 磁盘检查只看这些目录，避免 `du /` 扫全场超时。 */
-const DISK_SCAN_TARGETS = ['/var/log', '/var/lib', '/var/cache', '/tmp', '/home'] as const
-
 /** 每个目录返回的大文件条目数。 */
 const DISK_TOP_ENTRIES = 10
 
@@ -45,7 +42,7 @@ export function applyInspectDiskTool(ctx: Context, config: ResolvedConfig): void
 
   ctx.tools.register(defineTool({
     name: 'ops_inspect_disk',
-    description: 'Report filesystem usage, inode usage, and the largest files under /var/log, /var/lib, /var/cache, /tmp, and /home.',
+    description: 'Report filesystem usage, inode usage, and the largest files under the configured scan targets (default: /var/log, /var/lib, /var/cache, /tmp).',
     parameters: {
       topEntries: { type: 'number', description: `Largest entries per directory. Defaults to ${DISK_TOP_ENTRIES}.` },
     },
@@ -133,8 +130,13 @@ export function applyInspectDiskTool(ctx: Context, config: ResolvedConfig): void
       const inodes = parseDfInodes(inodeResult.stdout)
 
       // 每个目录单独跑，一个目录不可读不影响其它目录。
+      // 目标来自配置：默认不含 /home（实测云端扫它要 8 秒，其余四项合计不到 0.6 秒）。
+      const targets = config.diskScanTargets
+      if (targets.length === 0) {
+        warnings.push('diskScanTargets 为空，未扫描任何目录')
+      }
       const largest: { size: string; path: string }[] = []
-      for (const target of DISK_SCAN_TARGETS) {
+      for (const target of targets) {
         const result = await runReadOnlyCommand(
           ctx, config,
           `du -ahx ${target} 2>/dev/null | sort -rh | head -n ${top}`,
@@ -147,7 +149,7 @@ export function applyInspectDiskTool(ctx: Context, config: ResolvedConfig): void
         largest.push(...parseDu(result.stdout))
       }
 
-      return { filesystems, inodes, largest: largest.slice(0, top * DISK_SCAN_TARGETS.length), warnings }
+      return { filesystems, inodes, largest: largest.slice(0, top * Math.max(targets.length, 1)), warnings }
     },
   }))
 }

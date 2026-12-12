@@ -55,6 +55,25 @@ ssh -N -L 3080:127.0.0.1:3080 ops@<server>
 
 ## 三、安装步骤
 
+### 云端实测路径（2026-12-12）
+
+`scripts/install.sh` 在真实云服务器上会撞到三个环境差异，`scripts/cloud-deploy.sh` 把这些适配都包进去了：
+
+```sh
+DSH_CLOUD_HOST=user@host DSH_CLOUD_SSH_KEY=~/.ssh/deploy_key \
+  sh scripts/cloud-deploy.sh
+```
+
+三个必须知道的差异：
+
+| 差异 | 表现 | 处理 |
+|---|---|---|
+| **HTTPS 到 GitHub 超时** | `GnuTLS recv error` / `Failed to connect to github.com port 443` | 改用 SSH + deploy key；`install.sh` 的 `DSH_OPS_REPO` 支持覆盖 |
+| **`install.sh` 不含 client 构建** | 侧边栏不出现「运维监控」，启动日志无报错 | 补跑 `node scripts/build-client.mjs` |
+| **装到 `/opt` 需 sudo** | `could not create work tree dir` | `DSH_OPS_HOME=$HOME/dsh-ops`，DSH 不该以 root 跑 |
+
+### 通用安装
+
 ```sh
 # 以 root 或可 sudo 的用户执行
 git clone https://github.com/zzzc411/dsh-ops.git /tmp/bootstrap
@@ -83,6 +102,49 @@ DSH_OPS_HOME=/srv/dsh-ops DSH_OPS_PROFILE=ops sh install.sh
 | 10 | 自检 | `dsh --dump-config`，要求无 patch 警告且插件行存在 |
 
 **每一步都可重入**：重复执行只会更新代码与依赖，不会覆盖 `/var/dsh-ops` 里的报告与审计。
+
+### 让模型可用（云端特有）
+
+两件事都不会在启动时报错，但会让每次对话都失败：
+
+**① 模型名要按 API 实际返回的 id 填。**
+
+```sh
+curl -H "Authorization: Bearer $KEY" https://api.deepseek.com/models
+```
+
+返回的 `id` 是 `deepseek-flash` / `deepseek-v4-pro`（显示名分别是 DeepSeek-V4.1-Flash / DeepSeek-V4-Pro）。填 `deepseek-v4.1-flash` 会得到：
+
+```
+The supported API model names are deepseek-flash, deepseek-v4-pro,
+but you passed deepseek-v4.1-flash.
+```
+
+那个名字是 CodeBuddy 侧的命名，不是 DeepSeek 官方 API 的。
+
+**② 界面的模型选择存在浏览器 localStorage，优先级高于 profile 配置。**
+
+改完 `agent-default-model` 后，已打开的浏览器仍会用旧选择。换掉它要：模型按钮 → 模型 → 选正确项。选 `Auto` 会路由到 CodeBuddy——云端没登录那里，会报「API 密钥无效」。
+
+### 注册工作区
+
+界面首次使用需要至少一个工作区，否则停在「选择一个工作区开始」。界面添加会弹**原生目录选择器**，自动化无法操作；`headless` profile 也不写 Web 层的工作区表。
+
+直接写 `$DSH_HOME/storages/workspace.json` 时，**记录必须符合 `workspaceRecord`**（`dsh-workspace/lib/index.js`）：
+
+```json
+{
+  "path": "/realpath/to/project",
+  "title": "显示名",
+  "sessionIds": [],
+  "createdAt": "ISO-8601",
+  "updatedAt": "ISO-8601"
+}
+```
+
+`id` 不是记录字段——它是 `workspaces` 表的键。**漏掉 `sessionIds` 会让 `workspaceRegistry` 起不来**，连带 `session-controller`、`workspace-controller` 全部 pending，而启动日志只有一行 schema 错误。
+
+脚本：`scripts/cloud-add-workspace.sh`（含 schema 自检与幂等判断）。
 
 ## 四、运行配置
 

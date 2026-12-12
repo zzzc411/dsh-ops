@@ -48,6 +48,14 @@ export interface Config {
   extractMaxOutputBytes?: number
   /** `summary` 模式返回的最高频错误行数。 */
   extractTopErrors?: number
+  /**
+   * `ops_inspect_disk` 扫描大文件的目录。
+   *
+   * 默认不含 `/home`：那里在开发机上是小目录，在服务器上常是 GB 级源码或构建产物。
+   * 实测云端 `du -ahx /home` 耗时 8127 ms，而其余四项合计不到 600 ms。
+   * 需要时显式加进来，不要默认扫。
+   */
+  diskScanTargets?: string[]
   /** 证书检查的域名列表。 */
   certDomains?: string[]
   /** 承载证书检查的端口。 */
@@ -121,6 +129,7 @@ export const Config: z<Config> = z.object({
   extractMaxInputBytes: z.number().default(2 * 1024 * 1024),
   extractMaxOutputBytes: z.number().default(64 * 1024),
   extractTopErrors: z.number().default(10),
+  diskScanTargets: z.array(z.string()).default(['/var/log', '/var/lib', '/var/cache', '/tmp']),
   certDomains: z.array(z.string()).default([]),
   certPort: z.number().default(443),
   nginxStatusUrl: z.string().default('http://127.0.0.1/nginx_status'),
